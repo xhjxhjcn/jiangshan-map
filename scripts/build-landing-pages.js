@@ -42,7 +42,14 @@ const yZh = (y) => (y < 0 ? `前${Math.abs(y)}` : `${y}`);
 const spanZh = (d) => (d.key === 'prc' ? `${yZh(d.fromYear)}—今` : `${yZh(d.fromYear)}—${yZh(d.toYear)}`);
 
 // 与现有专题页一致的静态样式（复用 style.css 的排版外观）
-const HEAD_CSS = `<link rel="stylesheet" href="../css/style.css?v=29413ab5" />
+// style.css 的 ?v= 由内容哈希决定：上游改样式后这个值必须跟着变，
+// 否则老访客浏览器命中旧缓存，看到的是旧版式。这里现算，别写死。
+const STYLE_HASH = require('crypto')
+  .createHash('sha256')
+  .update(fs.readFileSync(path.join(ROOT, 'css', 'style.css')))
+  .digest('hex')
+  .slice(0, 8);
+const HEAD_CSS = `<link rel="stylesheet" href="../css/style.css?v=${STYLE_HASH}" />
 <link rel="stylesheet" href="../css/fonts.css?v=1" />
 <style>
   :root { --paper:#f3eee4; --ink:#2f2b26; --accent:#8c2f39; --muted:#6b6259; --line:#d8cfc0; }
@@ -486,9 +493,11 @@ for (const p of pages) {
 }
 
 // ---------- 更新 sitemap ----------
+// ⚠ 只追加缺失的落地页条目，**不要**全局改写 lastmod：
+//   生成器 scripts/topics/sync_site.js 的 computeSitemapXml() 会保留非 topics 条目
+//   的 lastmod 原值，全局改成今天会让 CI 的 `build_seo_topics.js --check` 判 stale。
 const smPath = path.join(ROOT, 'sitemap.xml');
 let sm = fs.readFileSync(smPath, 'utf8');
-sm = sm.replace(/<lastmod>[\d-]+<\/lastmod>/g, `<lastmod>${TODAY}</lastmod>`);
 
 for (const p of pages) {
   if (sm.includes(`<loc>${p.url}</loc>`)) continue;
@@ -508,4 +517,4 @@ for (const p of pages) {
 
 fs.writeFileSync(smPath, sm, 'utf8');
 const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].length;
-console.log(`sitemap 现有 ${locs} 条，lastmod 统一为 ${TODAY}`);
+console.log(`sitemap 现有 ${locs} 条`);

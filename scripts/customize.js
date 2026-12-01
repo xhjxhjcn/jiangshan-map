@@ -34,6 +34,14 @@ const SKIP = new Set([
   'scripts/inject-stats.js',
 ]);
 
+// 整目录跳过：workers/ 是上游自己部署在 Cloudflare 上的 Worker（feedback / stats），
+// 本站不部署、也不调用它们（前端 js/atlas_feedback.js 里写的是 feedback.deanchen.me）。
+// ⚠ 2026-12-02 踩过：之前没跳过，域名替换把 workers/feedback/test.js 里的
+//    Referer: 'https://deanchen.me/jiangshan-map/?year=741' 改成了本站地址，
+//    而 Worker 的允许来源清单里只有 deanchen.me，测试断言 201 直接变成 403 失败
+//    （这条断言 2026-12-01 上游新加进 CI，同步后第一次跑就炸）。
+const SKIP_DIRS = ['workers/'];
+
 function walk(dir, out = []) {
   for (const name of fs.readdirSync(dir)) {
     if (name === '.git' || name === 'node_modules') continue;
@@ -51,6 +59,7 @@ for (const file of walk(ROOT)) {
   if (!TEXT_EXT.has(path.extname(file).toLowerCase())) continue;
   const rel = path.relative(ROOT, file).replace(/\\/g, '/');
   if (SKIP.has(rel)) continue;
+  if (SKIP_DIRS.some((d) => rel.startsWith(d))) continue;
 
   const before = fs.readFileSync(file, 'utf8');
   let src = before;

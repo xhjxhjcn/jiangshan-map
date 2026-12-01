@@ -205,6 +205,81 @@ async function runApiSearchSuite(ctx) {
         b.maxY + pad < a.minY
       );
     }
+    function hexToLab(hex) {
+      if (!hex || typeof hex !== 'string') return null;
+      const m = hex.replace('#', '');
+      if (m.length !== 6) return null;
+      let [r, g, b] = [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16) / 255);
+      [r, g, b] = [r, g, b].map((c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+      let x = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047;
+      let y = r * 0.2126729 + g * 0.7151522 + b * 0.0721750;
+      let z = (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883;
+      [x, y, z] = [x, y, z].map((t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116));
+      return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+    }
+    function deltaE76(hexA, hexB) {
+      const a = hexToLab(hexA);
+      const b = hexToLab(hexB);
+      if (!a || !b) return 999;
+      return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    }
+    function outerRingsOf(shape) {
+      if (!shape) return [];
+      if (shape.type === 'Polygon') return [shape.coordinates[0]];
+      if (shape.type === 'MultiPolygon') return shape.coordinates.map((p) => p[0]);
+      return [];
+    }
+    const ADJ_CELL = 0.15;
+    const ADJ_GRID_CACHE = new WeakMap();
+    function vertexGridFor(shape) {
+      let cached = ADJ_GRID_CACHE.get(shape);
+      if (!cached) {
+        const grid = new Map();
+        const pts = [];
+        for (const ring of outerRingsOf(shape)) {
+          for (const pt of ring) {
+            pts.push(pt);
+            const k = `${Math.floor(pt[0] / ADJ_CELL)},${Math.floor(pt[1] / ADJ_CELL)}`;
+            if (!grid.has(k)) grid.set(k, []);
+            grid.get(k).push(pt);
+          }
+        }
+        cached = { grid, pts };
+        ADJ_GRID_CACHE.set(shape, cached);
+      }
+      return cached;
+    }
+    function areShapesAdjacent(shapeA, shapeB) {
+      if (!shapeA || !shapeB) return false;
+      const boxA = shapeBbox(shapeA);
+      const boxB = shapeBbox(shapeB);
+      if (!bboxOverlapOrTouch(boxA, boxB, 0.15)) return false;
+      const { grid } = vertexGridFor(shapeA);
+      const { pts } = vertexGridFor(shapeB);
+      let near = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [x, y] = pts[i];
+        const cx = Math.floor(x / ADJ_CELL);
+        const cy = Math.floor(y / ADJ_CELL);
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const list = grid.get(`${cx + dx},${cy + dy}`);
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++) {
+              const [ax, ay] = list[k];
+              if (Math.hypot(ax - x, ay - y) <= 0.12 && ++near >= 2) return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+    // User-approved same-lineage regime exemptions (Japanese-occupied zones; Nanyue/Minyue Yue polities)
+    const COLOR_CONTRAST_EXEMPT_PAIRS = new Set([
+      '伪满洲国（日占）|关内日占区',
+      '南越|闽越',
+      '南越（赵佗）|闽越',
+    ]);
     for (const [sk, snap] of Object.entries(snapshots)) {
       if (!snap || Array.isArray(snap)) continue;
       const activePols = (snap.polities || []).filter(
@@ -222,6 +297,16 @@ async function runApiSearchSuite(ctx) {
               !bboxOverlapOrTouch(boxA, boxB),
               `Polity color collision in ${sk}: "${pA.title}" and "${pB.title}" share identical tint ${pA.tint} with overlapping/adjacent bounds`
             );
+          }
+          const pairKey = [pA.title, pB.title].sort().join('|');
+          if (!COLOR_CONTRAST_EXEMPT_PAIRS.has(pairKey)) {
+            const dE = deltaE76(pA.tint, pB.tint);
+            if (dE < 15) {
+              assert(
+                !areShapesAdjacent(pA.shape, pB.shape),
+                `Polity perceptual color collision in ${sk}: adjacent "${pA.title}" (${pA.tint}) and "${pB.title}" (${pB.tint}) have Lab ΔE=${dE.toFixed(1)} < 15`
+              );
+            }
           }
         }
       }
@@ -363,7 +448,7 @@ async function runApiSearchSuite(ctx) {
       appCode.includes('sr-search-guide') &&
       appCode.includes('sr-chip-btn') &&
       !appCode.includes("head.className = 'sr-section-head'"),
-    'Empty quick-search dropdown must render a single rotatable showcase row + search guide chips without bulky .sr-section-head banners'
+    'Empty quick-search dropdown must render rotatable showcase rows + search guide chips without bulky .sr-section-head banners'
   );
 
   // CUJ 9j: 7 Historical Journeys Full Stop & Bilingual Completeness Verification
@@ -456,6 +541,25 @@ async function runApiSearchSuite(ctx) {
           );
         }
         assert(!withPref || prefFiles > 150, `--with-prefectures must export the prefecture layer, got ${prefFiles} files`);
+        if (withPref) continue;
+        // Settlements carry the same year range as their dynasty in index.json (a boundary year
+        // belongs to the later dynasty) and the appear / vanish years the app hides them by.
+        const exportIndex = JSON.parse(fs.readFileSync(path.join(outDir, 'index.json'), 'utf8'));
+        const exportDyn = new Map(exportIndex.dynasties.map((d) => [d.key, d]));
+        const exportSettlements = JSON.parse(fs.readFileSync(path.join(outDir, 'settlements.geojson'), 'utf8')).features;
+        for (const ft of exportSettlements) {
+          const sp = ft.properties;
+          const ed = exportDyn.get(sp.dynasty);
+          assert(
+            ed && sp.from === ed.from && sp.to === ed.to,
+            `Exported settlement "${sp.ancient}" (${sp.dynasty}) spans ${sp.from}..${sp.to} but index.json gives ${ed && ed.from}..${ed && ed.to}`
+          );
+        }
+        const exportTianjing = exportSettlements.find((ft) => ft.properties.dynasty === 'qing' && ft.properties.ancient === '天京');
+        assert(
+          exportTianjing && exportTianjing.properties.appear === 1853 && exportTianjing.properties.vanish === 1864,
+          'Exported settlement 天京 must carry appear 1853 / vanish 1864'
+        );
       }
     } finally {
       fs.rmSync(exportRoot, { recursive: true, force: true });
@@ -762,6 +866,7 @@ async function runApiSearchSuite(ctx) {
       's_qin_b',
       's_qin',
       's_xihan_a',
+      's_xihan_a2',
       's_xihan_b1',
       's_xihan_b2',
       's_xihan_b3a',
@@ -783,6 +888,7 @@ async function runApiSearchSuite(ctx) {
       's_nansong_a',
       's_yuan',
       's_ming_a',
+      's_qing_1755',
       's_qing_d',
       's_roc',
     ]) {
@@ -901,6 +1007,37 @@ async function runApiSearchSuite(ctx) {
     'PERSON_DETAILS must be the lore_detail.js table holding each story line\'s camps/stops'
   );
 
+  // The Repository Structure block names the file that owns each data table, because that is
+  // where a contributor is sent to edit it. Rivers/lakes/paleo-sea masks moved to
+  // js/china_geo_data.js (HYDRO_DATA) and passes to js/lore_core.js (STRATEGIC_PASSES), but the
+  // map_data.js line kept claiming "rivers, passes" — pointing contributors at a file that has
+  // never contained either, so the edit would be silently wrong.
+  const dataGlobals = {
+    'map_data.js': (sandbox.window.DYNASTY_DATA || []).length > 0 && Array.isArray(sandbox.window.CORRIDOR_DATA),
+    'china_geo_data.js': Array.isArray(sandbox.window.PROVINCE_OUTLINES) && Boolean(sandbox.window.HYDRO_DATA),
+    'lore_core.js': Array.isArray(loreData.STRATEGIC_PASSES) && Array.isArray(loreData.PERSON_PROFILES),
+  };
+  for (const [label, docSrc] of [
+    ['CONTRIBUTING.md', contributingSrc],
+    ['CONTRIBUTING_ZH.md', contributingZhSrc],
+  ]) {
+    for (const [file, ok] of Object.entries(dataGlobals)) {
+      assert(
+        ok && docSrc.split('\n').some((l) => l.includes(`── ${file} `)),
+        `${label} must describe js/${file} in the Repository Structure block`
+      );
+    }
+    const mapDataLine = docSrc.split('\n').find((l) => l.includes('── map_data.js ')) || '';
+    assert(
+      !/\brivers?\b|水系/.test(mapDataLine),
+      `${label} must not credit js/map_data.js with rivers; they live in js/china_geo_data.js as HYDRO_DATA`
+    );
+    assert(
+      !/\bpasses?\b|雄关/.test(mapDataLine),
+      `${label} must not credit js/map_data.js with passes; they live in js/lore_core.js as STRATEGIC_PASSES`
+    );
+  }
+
   // CUJ 9p: Territorial Ghost Diff (#grp-ghost-diff) Across Main, Protectorate, Rival & Cross-Dynasty Transitions
   const ghostNodes = [];
   ctrl.grpGhostDiff = {
@@ -1015,7 +1152,7 @@ async function runApiSearchSuite(ctx) {
   let sawPassInDeck = false;
   for (let run = 0; run < 45; run++) {
     const deck = ctrl._buildChallengeDeck();
-    assert.strictEqual(deck.length, 10, `Expected 10 questions in challenge deck, got ${deck.length}`);
+    assert.strictEqual(deck.length, 5, `Expected 5 questions in challenge deck, got ${deck.length}`);
     assert(
       deck.every((q, i) => i === 0 || deck[i - 1].tier <= q.tier) && deck[0].tier === 0,
       `Expected challenge deck to climb from entry to hard tiers, got ${deck.map((q) => q.tier).join(',')}`
@@ -1448,6 +1585,7 @@ async function runApiSearchSuite(ctx) {
       snapshots.s_zhanguo_e2.prefectures.length === 26 &&
       snapshots.s_zhanguo_e4.prefectures.length === 27 &&
       snapshots.s_zhanguo_e5.prefectures.length === 34 &&
+      snapshots.s_zhanguo_e6.prefectures.length === 34 &&
       snapshots.s_qin_a.prefectures.length === 36 &&
       snapshots.s_qin_b.prefectures.length === 37 &&
       snapshots.s_qin.prefectures.length === 41 &&
@@ -1501,7 +1639,7 @@ async function runApiSearchSuite(ctx) {
       `s_zhanguo_a (-403 BCE) must not split State of Yue with post-222 BCE Qin commandery ${anachronistic}`
     );
   }
-  for (const qinSnapKey of ['s_zhanguo_e5', 's_qin_a', 's_qin_b', 's_qin', 's_qin_c', 's_qin_d', 's_qin_chuhan']) {
+  for (const qinSnapKey of ['s_zhanguo_e5', 's_zhanguo_e6', 's_qin_a', 's_qin_b', 's_qin', 's_qin_c', 's_qin_d', 's_qin_chuhan']) {
     const qSnap = snapshots[qinSnapKey];
     for (const cmdTitle of ['泗水郡', '东海郡', '鄣郡', '会稽郡']) {
       assert(
@@ -1531,7 +1669,7 @@ async function runApiSearchSuite(ctx) {
   assert.strictEqual(ctrl._resolveSnapKey(xihanDyn, 24), 's_xihan_e', 'Western Han at 24 CE must resolve to s_xihan_e');
   assert(
     snapshots.s_xihan_e.polities.some((p) => p.title === '更始（汉）') &&
-      snapshots.s_xihan_e.polities.some((p) => p.title === '刘秀（河北）') &&
+      snapshots.s_xihan_e.polities.some((p) => p.title === '刘秀') &&
       snapshots.s_xihan_e.polities.some((p) => p.title === '赤眉军'),
     's_xihan_e must map Gengshi, Liu Xiu (Hebei), and Chimei Army'
   );
@@ -1549,13 +1687,19 @@ async function runApiSearchSuite(ctx) {
     's_tang_d2 must map Late Tang regional warlords (Zhu Wen, Li Keyong, Wang Jian, Yang Xingmi)'
   );
 
-  // CUJ 20: Ming-Qing Transition (1616-1636 Later Jin -> 1636-1643 Qing -> 1643-1644 Dashun & Daxi -> 1644-1645 Qing/Southern Ming/Dashun/Daxi -> 1645-1661 Southern Ming -> 1661-1662 Final Mainland Southern Ming & Ming-Zheng Taiwan -> 1662-1673 Ming-Zheng Taiwan)
+  // CUJ 20: Ming-Qing Transition (1616-1621 Later Jin at Hetu Ala -> 1621-1636 Later Jin holds Shenyang/Liaoyang -> 1636-1643 Qing -> 1643-1644 Dashun & Daxi -> 1644-1645 Qing/Southern Ming/Dashun/Daxi -> 1645-1661 Southern Ming -> 1661-1662 Final Mainland Southern Ming & Ming-Zheng Taiwan -> 1662-1673 Ming-Zheng Taiwan)
   const mingDyn = dynasties.find((d) => d.key === 'ming');
-  assert.strictEqual(ctrl._resolveSnapKey(mingDyn, 1620), 's_ming_c0', 'Ming at 1620 CE must resolve to s_ming_c0');
+  assert.strictEqual(ctrl._resolveSnapKey(mingDyn, 1620), 's_ming_1616', 'Ming at 1620 CE must resolve to s_ming_1616');
+  assert(
+    snapshots.s_ming_1616.polities.some((p) => p.title === '后金') &&
+      !snapshots.s_ming_1616.polities.some((p) => p.title.includes('1636')),
+    's_ming_1616 (1616-1621) must name the Northeast rival polity 后金'
+  );
+  assert.strictEqual(ctrl._resolveSnapKey(mingDyn, 1625), 's_ming_c0', 'Ming at 1625 CE must resolve to s_ming_c0');
   assert(
     snapshots.s_ming_c0.polities.some((p) => p.title === '后金') &&
       !snapshots.s_ming_c0.polities.some((p) => p.title.includes('1636')),
-    's_ming_c0 (1616-1636) must name the Northeast rival polity 后金'
+    's_ming_c0 (1621-1636) must name the Northeast rival polity 后金'
   );
   assert.strictEqual(ctrl._resolveSnapKey(mingDyn, 1640), 's_ming_c', 'Ming at 1640 CE must resolve to s_ming_c');
   assert(
@@ -1609,6 +1753,34 @@ async function runApiSearchSuite(ctx) {
     );
   }
   assert.strictEqual(ctrl._resolveSnapKey(qingDyn, 1650), 's_qing_a0', 'Qing at 1650 CE must resolve to s_qing_a0');
+  assert.strictEqual(ctrl._resolveSnapKey(qingDyn, 1652), 's_qing_1652', 'Qing at 1652 CE must resolve to s_qing_1652');
+  assert.strictEqual(ctrl._resolveSnapKey(qingDyn, 1655), 's_qing_1652', 'Qing at 1655 CE must resolve to s_qing_1652');
+  if (!FAST_MODE) {
+    const q1650 = snapshots.s_qing_a0.polities.find((p) => p.title === '清');
+    const nm1650 = snapshots.s_qing_a0.polities.find((p) => p.title === '南明');
+    const q1652 = snapshots.s_qing_1652.polities.find((p) => p.title === '清');
+    const nm1652 = snapshots.s_qing_1652.polities.find((p) => p.title === '南明');
+    assert(
+      pointInShape(118.801, 32.061, q1650.shape) &&
+        pointInShape(119.3, 26.08, q1650.shape) &&
+        pointInShape(113.261, 23.131, nm1650.shape) &&
+        pointInShape(110.291, 25.271, nm1650.shape) &&
+        pointInShape(112.572, 26.894, nm1650.shape),
+      'In 1645-1652 s_qing_a0 清 must hold Nanjing & Fuzhou while 南明 holds Guangzhou, Guilin & Hengyang'
+    );
+    assert(
+      pointInShape(113.261, 23.131, q1652.shape) &&
+        pointInShape(116.623, 23.657, q1652.shape) &&
+        pointInShape(110.35, 19.95, q1652.shape) &&
+        !pointInShape(113.261, 23.131, nm1652.shape) &&
+        pointInShape(110.291, 25.271, nm1652.shape) &&
+        pointInShape(112.572, 26.894, nm1652.shape) &&
+        pointInShape(106.631, 26.651, nm1652.shape) &&
+        pointInShape(102.831, 24.881, nm1652.shape) &&
+        !pointInShape(110.291, 25.271, q1652.shape),
+      'In 1652-1661 s_qing_1652 清 must hold Guangdong & Hainan while 南明 retains Guilin, Hengyang, Guiyang & Kunming'
+    );
+  }
   assert.strictEqual(ctrl._resolveSnapKey(qingDyn, 1661), 's_qing_a0b', 'Qing at 1661 CE must resolve to s_qing_a0b');
   assert(
     snapshots.s_qing_a0b.polities.some((p) => p.title === '南明') &&
@@ -1899,6 +2071,365 @@ async function runApiSearchSuite(ctx) {
       }
     }
     assert(readmeHoverLinks >= 4, 'README hover deep links must be covered by this check');
+  }
+
+  // CUJ 23: Mobile Chronicle Peek Bar, Drawer Auto-Scroll to Current Milestone & Enhanced Pulse SVG
+  {
+    const tang = dynasties.find((d) => d.key === 'tang');
+    const idx755 = tang.milestones.findIndex((m) => m.year === 755);
+    assert(idx755 > 0, 'Expected tang:755 milestone at index > 0');
+    const peekClasses = new Set();
+    const mockPeekPane = {
+      scrollTop: 0,
+      scrollHeight: 900,
+      clientHeight: 310,
+      offsetTop: 0,
+      scrolledTo: null,
+      scrollTo(opts) {
+        this.scrolledTo = opts;
+        if (opts && typeof opts.top === 'number') this.scrollTop = opts.top;
+      },
+      classList: {
+        add(c) { peekClasses.add(c); },
+        remove(c) { peekClasses.delete(c); },
+        contains(c) { return peekClasses.has(c); },
+      },
+    };
+    const mockPills = {
+      innerHTML: '',
+      classList: { contains: () => false },
+      querySelectorAll: () => [],
+      querySelector: () => null,
+    };
+    const mockText = {
+      textContent: '',
+      attrs: {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+    };
+    const mockListItems = tang.milestones.map((_, idx) => ({
+      offsetTop: 120 + idx * 54,
+      offsetHeight: 46,
+      classList: {
+        active: false,
+        toggle(c, val) { if (c === 'is-current') this.active = Boolean(val); },
+      },
+    }));
+    const mockUl = { children: mockListItems };
+    const mockBanner = { offsetHeight: 56 };
+    const mockMobBtn = { textContent: '', setAttribute() {} };
+    const prevId = ctrl._id;
+    const prevPane = ctrl.paneCollapsed;
+    const prevMob = ctrl.mobileChronicleOpen;
+    const prevIsMob = ctrl._isMobileViewport;
+    const prevPos = ctrl._positionMilestoneBalloon;
+    const prevScale = ctrl._updateScaleBar;
+    const prevCloseGen = ctrl.closeGenealogyCard;
+    const prevCloseBalloon = ctrl.closeMilestoneBalloon;
+    const prevHighlight = ctrl._highlightCurrentMilestone;
+    const prevSyncSource = ctrl._syncMilestoneSource;
+    const prevSvgNode = ctrl._svgNode;
+    const prevRescale = ctrl._rescaleSvgTypography;
+    ctrl._id = (id) => {
+      if (id === 'chronicle-pane') return mockPeekPane;
+      if (id === 'mobile-peek-pills') return mockPills;
+      if (id === 'mobile-peek-text') return mockText;
+      if (id === 'milestone-list') return mockUl;
+      if (id === 'dynasty-banner-bar') return mockBanner;
+      if (id === 'act-mobile-chronicle') return mockMobBtn;
+      if (id === 'workspace-body') return { classList: { remove() {}, toggle() {} } };
+      return prevId ? prevId.call(ctrl, id) : null;
+    };
+    delete ctrl._highlightCurrentMilestone;
+    delete ctrl.closeMilestoneBalloon;
+    ctrl._syncMilestoneSource = () => {};
+    ctrl._isMobileViewport = () => true;
+    ctrl._positionMilestoneBalloon = () => {};
+    ctrl._updateScaleBar = () => {};
+    ctrl.closeGenealogyCard = () => {};
+    ctrl.activePerson = null;
+    ctrl.activePolity = null;
+    ctrl.challenge = null;
+    ctrl.mobileChronicleOpen = false;
+    ctrl.paneCollapsed = false;
+    ctrl._lastHighlightedMilestoneKey = null;
+    ctrl.jumpToYear(-403);
+    ctrl.jumpToYear(755);
+    ctrl.openMilestoneBalloon(tang, tang.milestones[idx755]);
+    assert(
+      peekClasses.has('has-mobile-peek') &&
+        mockPills.innerHTML.includes('ep-place') &&
+        mockPills.innerHTML.includes('ep-story-seal') &&
+        mockText.textContent.includes('安史之乱') &&
+        mockMobBtn.textContent === `史志 · ${tang.milestones.length} ▲`,
+      `Expected mobile chronicle peek on tang:755 with place/story pills, headline, and compact button, got pills=${mockPills.innerHTML}, text=${mockText.textContent}, btn=${mockMobBtn.textContent}`
+    );
+    ctrl.toggleMobileChronicle(true);
+    assert(
+      ctrl.mobileChronicleOpen === true &&
+        mockPeekPane.scrolledTo &&
+        mockPeekPane.scrolledTo.top > 0 &&
+        mockListItems[idx755].classList.active === true,
+      `Expanding mobile chronicle on tang:755 must auto-scroll toward active milestone instead of pinning top=0, got ${JSON.stringify(mockPeekPane.scrolledTo)}, active=${mockListItems[idx755].classList.active}`
+    );
+    ctrl.toggleMobileChronicle(false);
+    assert(
+      ctrl.mobileChronicleOpen === false &&
+        mockPeekPane.scrollTop === 0 &&
+        peekClasses.has('has-mobile-peek'),
+      'Collapsing mobile chronicle must reset scrollTop and re-sync mobile peek bar'
+    );
+    ctrl.closeMilestoneBalloon();
+    assert(
+      !peekClasses.has('has-mobile-peek') && mockPills.innerHTML === '' && mockText.textContent === '',
+      'Closing milestone must clear has-mobile-peek cleanly'
+    );
+    const svgClasses = new Set();
+    ctrl._svgNode = (tag, attrs) => {
+      if (attrs && attrs.class) {
+        String(attrs.class).split(/\s+/).forEach((c) => svgClasses.add(c));
+      }
+      return { tag, attrs, dataset: {}, appendChild() {}, setAttribute() {}, classList: { toggle() {}, contains: () => false } };
+    };
+    ctrl._rescaleSvgTypography = () => {};
+    ctrl._renderMilestones(tang);
+    assert(
+      svgClasses.has('ev-halo-bg') &&
+        svgClasses.has('ev-halo') &&
+        svgClasses.has('ev-ring') &&
+        svgClasses.has('ev-ring-2') &&
+        svgClasses.has('ev-core'),
+      `Milestone SVG pins must include double-halo and staggered pulse ring layers, got ${[...svgClasses].join(',')}`
+    );
+    ctrl._id = prevId;
+    ctrl._isMobileViewport = prevIsMob;
+    ctrl._positionMilestoneBalloon = prevPos;
+    ctrl._updateScaleBar = prevScale;
+    ctrl.closeGenealogyCard = prevCloseGen;
+    ctrl.closeMilestoneBalloon = prevCloseBalloon;
+    ctrl._highlightCurrentMilestone = prevHighlight;
+    if (prevSyncSource) ctrl._syncMilestoneSource = prevSyncSource;
+    else delete ctrl._syncMilestoneSource;
+    ctrl._svgNode = prevSvgNode;
+    if (prevRescale) ctrl._rescaleSvgTypography = prevRescale;
+    else delete ctrl._rescaleSvgTypography;
+    ctrl.mobileChronicleOpen = prevMob;
+    ctrl.paneCollapsed = prevPane;
+    ctrl.activeMilestone = null;
+  }
+
+  // Inline person links inside #milestone-balloon (ZH / ZH-TW / EN + nearest-stop resolution)
+  {
+    const prevLocale = ctrl.locale;
+    const prevEn = ctrl.enLocale;
+    ctrl.locale = 'zh';
+    const dh = dynasties.find((d) => d.key === 'donghan');
+    const m200 = dh.milestones.find((m) => m.year === 200);
+    ctrl.openMilestoneBalloon(dh, m200);
+    const guanduLinks = Array.from(
+      ctrl.milestoneBalloon.innerHTML.matchAll(/class="ep-person" data-person-key="([^"]+)"[^>]*>([^<]+)<\/button>/g)
+    ).map((x) => `${x[1]}:${x[2]}`);
+    assert.deepStrictEqual(
+      guanduLinks,
+      ['caocao:曹操', 'yuanshao:袁绍', 'sunce:孙策', 'sunquan:孙权'],
+      `Expected 4 inline person links on donghan:200 Guandu balloon, got ${JSON.stringify(guanduLinks)}`
+    );
+
+    // Adjacent title + name merges cleanly into one button (e.g. 汉高祖刘邦)
+    const xh = dynasties.find((d) => d.key === 'xihan');
+    const mn202 = xh.milestones.find((m) => m.year === -202);
+    ctrl.openMilestoneBalloon(xh, mn202);
+    assert(
+      ctrl.milestoneBalloon.innerHTML.includes('data-person-key="liubang"') &&
+        ctrl.milestoneBalloon.innerHTML.includes('>汉高祖刘邦</button>') &&
+        ctrl.milestoneBalloon.innerHTML.includes('data-person-key="hanxin"') &&
+        ctrl.milestoneBalloon.innerHTML.includes('data-person-key="xiangyu"'),
+      `Expected merged 汉高祖刘邦 + 韩信 + 项羽 links on xihan:-202, got ${ctrl.milestoneBalloon.innerHTML}`
+    );
+
+    // Denied non-person aliases never trigger false positives
+    const m17 = xh.milestones.find((m) => m.year === 17);
+    ctrl.openMilestoneBalloon(xh, m17);
+    assert(
+      !ctrl.milestoneBalloon.innerHTML.includes('ep-person'),
+      `xihan:17 ("新莽末年") must not falsely link 王莽, got ${ctrl.milestoneBalloon.innerHTML}`
+    );
+    const tangD = dynasties.find((d) => d.key === 'tang');
+    const m763 = tangD.milestones.find((m) => m.year === 763);
+    ctrl.openMilestoneBalloon(tangD, m763);
+    assert(
+      !ctrl.milestoneBalloon.innerHTML.includes('ep-person'),
+      `tang:763 ("安史之乱平定") must not falsely link 安禄山, got ${ctrl.milestoneBalloon.innerHTML}`
+    );
+    const qinD = dynasties.find((d) => d.key === 'qin');
+    const mn209 = qinD.milestones.find((m) => m.year === -209);
+    ctrl.openMilestoneBalloon(qinD, mn209);
+    assert(
+      ctrl.milestoneBalloon.innerHTML.includes('>陈胜</button>吴广'),
+      `qin:-209 must link only 陈胜 without swallowing 吴广, got ${ctrl.milestoneBalloon.innerHTML}`
+    );
+
+    // Clicking an inline person link opens that figure at the stop nearest the milestone year
+    const prevOpenPerson = ctrl._openPerson;
+    let openedArgs = null;
+    ctrl._openPerson = (who, idx) => {
+      openedArgs = { who, idx };
+      return true;
+    };
+    const m208 = dh.milestones.find((m) => m.year === 208);
+    ctrl.openMilestoneBalloon(dh, m208);
+    assert(
+      ctrl.milestoneBalloon.innerHTML.includes('class="ep-person" data-person-key="liubei"'),
+      `Expected clickable .ep-person button for liubei on donghan:208, got ${ctrl.milestoneBalloon.innerHTML}`
+    );
+    let clickHandler = null;
+    const mockBtn = {
+      dataset: { personKey: 'liubei' },
+      addEventListener(ev, fn) {
+        if (ev === 'click') clickHandler = fn;
+      },
+    };
+    ctrl._bindMilestonePills(
+      {
+        querySelector: () => null,
+        querySelectorAll: (sel) => (sel === '.ep-person' ? [mockBtn] : []),
+      },
+      dh,
+      m208,
+      [],
+      null,
+      null
+    );
+    assert(typeof clickHandler === 'function', 'Expected _bindMilestonePills to bind click listener on .ep-person');
+    clickHandler({ stopPropagation() {} });
+    assert(
+      openedArgs &&
+        openedArgs.who === 'liubei' &&
+        openedArgs.idx &&
+        openedArgs.idx.nearYear === 208 &&
+        openedArgs.idx.returnMilestone &&
+        openedArgs.idx.returnMilestone.dynastyKey === 'donghan' &&
+        openedArgs.idx.returnMilestone.year === 208,
+      `Clicking liubei on donghan:208 must invoke _openPerson with nearYear=208 and returnMilestone, got ${JSON.stringify(openedArgs)}`
+    );
+    ctrl._openPerson = prevOpenPerson;
+
+    // Verify openPersonChronicle({ nearYear, returnMilestone }) lands on 208 stop and renders return pill
+    const m208Idx = dh.milestones.indexOf(m208);
+    {
+      const prevIdSub = ctrl._id;
+      const mockSub = { innerHTML: '' };
+      let retClickHandler = null;
+      const mockRetBtn = {
+        addEventListener(ev, fn) {
+          if (ev === 'click') retClickHandler = fn;
+        },
+      };
+      ctrl._id = (id) => {
+        if (id === 'genealogy-sub') return mockSub;
+        if (id === 'act-return-milestone') return mockRetBtn;
+        return prevIdSub.call(ctrl, id);
+      };
+      assert(
+        ctrl.openPersonChronicle('liubei', {
+          nearYear: 208,
+          returnMilestone: { dynastyKey: 'donghan', year: 208, mIdx: m208Idx },
+        }),
+        'openPersonChronicle must accept { nearYear, returnMilestone }'
+      );
+      assert(
+        ctrl.activePerson &&
+          ctrl.activePersonEventIdx >= 0 &&
+          Math.abs(ctrl.activePerson.events[ctrl.activePersonEventIdx].year - 208) <= 2,
+        `Expected liubei { nearYear: 208 } to land on 208 stop, got idx=${ctrl.activePersonEventIdx} year=${ctrl.activePerson && ctrl.activePerson.events[ctrl.activePersonEventIdx] && ctrl.activePerson.events[ctrl.activePersonEventIdx].year}`
+      );
+      assert(
+        mockSub.innerHTML.includes('id="act-return-milestone"') &&
+          mockSub.innerHTML.includes('返回 208年'),
+        `Expected #act-return-milestone pill in person card header, got ${mockSub.innerHTML}`
+      );
+      assert(typeof retClickHandler === 'function', 'Expected click listener on #act-return-milestone');
+      // Clicking return restores the 208 milestone balloon and clears person mode
+      retClickHandler({ stopPropagation() {} });
+      assert(
+        !ctrl.activePerson &&
+          !ctrl._returnMilestoneState &&
+          ctrl.year === 208 &&
+          ctrl.activeMilestone &&
+          ctrl.activeMilestone.milestone === m208 &&
+          !ctrl.milestoneBalloon.classList.contains('is-hidden'),
+        `Clicking #act-return-milestone must restore visible donghan:208 milestone, got year=${ctrl.year}, activePerson=${Boolean(ctrl.activePerson)}`
+      );
+
+      // Direct openPersonChronicle without returnMilestone must not show stale return pill;
+      // closing it via closeGenealogyCard() (× / Esc) must restore the current year's auto milestone balloon
+      mockSub.innerHTML = '';
+      assert(ctrl.openPersonChronicle('sushi', -1), 'Expected direct openPersonChronicle(sushi) to succeed');
+      assert(
+        !mockSub.innerHTML.includes('act-return-milestone'),
+        'Direct openPersonChronicle must not render stale #act-return-milestone pill'
+      );
+      ctrl.closeGenealogyCard();
+      assert(
+        ctrl.activeMilestone && !ctrl.milestoneBalloon.classList.contains('is-hidden'),
+        'Closing person chronicle via closeGenealogyCard() must restore the current year milestone balloon'
+      );
+      ctrl._id = prevIdSub;
+    }
+
+    // Mobile peek text also renders inline .ep-person links (no extra pills)
+    {
+      const prevId2 = ctrl._id;
+      const mockMobText = { innerHTML: '', textContent: '', setAttribute() {}, querySelectorAll: () => [] };
+      const mockMobPills = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+      const mockMobPane = { classList: { add() {}, remove() {} } };
+      ctrl._id = (id) => {
+        if (id === 'chronicle-pane') return mockMobPane;
+        if (id === 'mobile-peek-pills') return mockMobPills;
+        if (id === 'mobile-peek-text') return mockMobText;
+        return prevId2.call(ctrl, id);
+      };
+      ctrl._syncMobileChroniclePeek(dh, m208);
+      assert(
+        mockMobText.innerHTML.includes('class="ep-person" data-person-key="liubei"') &&
+          !mockMobPills.innerHTML.includes('ep-person'),
+        `Expected inline .ep-person inside #mobile-peek-text only (not pills), got text=${mockMobText.innerHTML}, pills=${mockMobPills.innerHTML}`
+      );
+      ctrl._id = prevId2;
+    }
+
+    // English locale inline person links (including Emperor short titles & possessives)
+    ctrl.locale = 'en';
+    ctrl.enLocale = enLocale;
+    ctrl.openMilestoneBalloon(dh, m200);
+    const enGuanduLinks = Array.from(
+      ctrl.milestoneBalloon.innerHTML.matchAll(/class="ep-person" data-person-key="([^"]+)"[^>]*>([^<]+)<\/button>/g)
+    ).map((x) => `${x[1]}:${x[2]}`);
+    assert.deepStrictEqual(
+      enGuanduLinks,
+      ['caocao:Cao Cao', 'yuanshao:Yuan Shao', 'sunquan:Sun Quan', 'sunce:Sun Ce'],
+      `Expected 4 EN inline person links on donghan:200, got ${JSON.stringify(enGuanduLinks)}`
+    );
+    const qingD = dynasties.find((d) => d.key === 'qing');
+    const m1696 = qingD.milestones.find((m) => m.year === 1696);
+    ctrl.openMilestoneBalloon(qingD, m1696);
+    assert(
+      ctrl.milestoneBalloon.innerHTML.includes('data-person-key="kangxi"') &&
+        ctrl.milestoneBalloon.innerHTML.includes('>Emperor Kangxi</button>'),
+      `Expected EN Emperor Kangxi link on qing:1696, got ${ctrl.milestoneBalloon.innerHTML}`
+    );
+
+    // Traditional Chinese (zh-tw) matches simplified source cleanly and renders Traditional text
+    ctrl.locale = 'zh-tw';
+    ctrl.openMilestoneBalloon(dh, m200);
+    assert(
+      ctrl.milestoneBalloon.innerHTML.includes('data-person-key="sunquan"') &&
+        ctrl.milestoneBalloon.innerHTML.includes('data-person-key="yuanshao"'),
+      `Expected zh-tw inline person links on donghan:200, got ${ctrl.milestoneBalloon.innerHTML}`
+    );
+
+    ctrl.locale = prevLocale;
+    ctrl.enLocale = prevEn;
+    ctrl.closeMilestoneBalloon();
   }
 
   ctx.stats.sweptYears = sweptYears;

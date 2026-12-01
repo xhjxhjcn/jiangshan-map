@@ -10,6 +10,7 @@ const indexHtml = read('index.html');
 const appJs = read('js/app.js');
 const robots = read('robots.txt');
 const sitemap = read('sitemap.xml');
+const llms = read('llms.txt');
 
 const checks = [
   ['index.html canonical 指向本站', /<link rel="canonical" id="lnk-canonical" href="https:\/\/map\.xhja\.cn\/" \/>/.test(indexHtml)],
@@ -37,6 +38,20 @@ const checks = [
   ['落地页存在: person-footprints', fs.existsSync(path.join(ROOT, 'topics/person-footprints.html'))],
   ['字体文件存在', fs.existsSync(path.join(ROOT, 'assets/fonts/ma-shan-zheng.woff2'))],
   ['IndexNow key 文件存在', fs.readdirSync(ROOT).some((f) => /^[0-9a-f]{32}\.txt$/.test(f))],
+  // ---- 以下三项 2026-12-02 补：之前不检查，定制静默丢失半个月没人发现 ----
+  ['llms.txt 仓库指向本站', llms.includes('github.com/xhjxhjcn/jiangshan-map')],
+  ['llms.txt 含落地页入口', llms.includes('topics/dynasty-maps.html') && llms.includes('topics/person-footprints.html')],
+  // 专题页模板自带上游 vercount + Cloudflare beacon，由 build-topic-pages.js 统一清掉。
+  // 这里抽查专题总目录；全量结果另外用 grep 复核（见 SYNC-UPSTREAM.md）。
+  [
+    '专题页无上游第三方统计',
+    (() => {
+      const f = path.join(ROOT, 'topics/index.html');
+      if (!fs.existsSync(f)) return false;
+      const t = fs.readFileSync(f, 'utf8');
+      return !t.includes('vercount') && !t.includes('cloudflareinsights');
+    })(),
+  ],
 ];
 
 let bad = 0;

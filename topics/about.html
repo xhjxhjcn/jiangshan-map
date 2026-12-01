@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>关于江山时序 · 玩法指南、快捷操作与数据声明</title>
+  <meta name="description" content="江山时序（Jiangshan Historical Atlas）关于页：介绍核心玩法、快捷操作、URL 深链与 iframe 嵌入，以及 CHGIS / GPL-3.0 数据来源与授权声明。" />
+  <meta name="keywords" content="关于江山时序, 江山时序玩法指南, 中国历史地图操作说明, CHGIS授权声明, 历史疆域数据源, 江山时序" />
+  <meta name="author" content="Jiangshan Atlas (江山时序)" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="applicable-device" content="pc,mobile" />
+  <meta name="mobile-agent" content="format=html5;url=https://map.xhja.cn/topics/about.html" />
+  <meta http-equiv="Cache-Control" content="no-transform" />
+  <meta http-equiv="Cache-Control" content="no-siteapp" />
+  <meta name="theme-color" content="#f3eee4" />
+  <link rel="canonical" href="https://map.xhja.cn/topics/about.html" />
+  <link rel="alternate" hreflang="zh-CN" href="https://map.xhja.cn/topics/about.html" />
+  <link rel="alternate" hreflang="en" href="https://map.xhja.cn/topics/about-en.html" />
+  <link rel="alternate" hreflang="x-default" href="https://map.xhja.cn/topics/about.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="江山时序 · Jiangshan Historical Atlas" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="关于江山时序 · 玩法指南、快捷操作与数据声明" />
+  <meta property="og:description" content="江山时序（Jiangshan Historical Atlas）关于页：介绍核心玩法、快捷操作、URL 深链与 iframe 嵌入，以及 CHGIS / GPL-3.0 数据来源与授权声明。" />
+  <meta property="og:url" content="https://map.xhja.cn/topics/about.html" />
+  <meta property="og:image" content="https://map.xhja.cn/assets/og_preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="关于江山时序 · 玩法指南、快捷操作与数据声明" />
+  <meta name="twitter:description" content="江山时序（Jiangshan Historical Atlas）关于页：介绍核心玩法、快捷操作、URL 深链与 iframe 嵌入，以及 CHGIS / GPL-3.0 数据来源与授权声明。" />
+  <meta name="twitter:image" content="https://map.xhja.cn/assets/og_preview.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+  <link rel="stylesheet" href="assets/topics.css?v=6438206d" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "AboutPage",
+  "name": "关于江山时序 · 玩法指南、快捷操作与数据声明",
+  "description": "江山时序（Jiangshan Historical Atlas）关于页：介绍核心玩法、快捷操作、URL 深链与 iframe 嵌入，以及 CHGIS / GPL-3.0 数据来源与授权声明。",
+  "url": "https://map.xhja.cn/topics/about.html",
+  "inLanguage": "zh-CN",
+  "isPartOf": {
+    "@type": "WebSite",
+    "name": "江山时序 · Jiangshan Historical Atlas",
+    "url": "https://map.xhja.cn/"
+  }
+}
+  </script>
+  <script defer src="assets/topics.js?v=3ea01083" data-v-hant="3afdab47"></script>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <a class="brand-link" href="../">
+        <span class="seal-badge">江山时序</span>
+        <span>历史舆图图志</span>
+      </a>
+      <nav class="top-nav" aria-label="专题图志导航">
+        <a href="../">交互舆图</a>
+        <a href="index.html">图志总览</a>
+        <a href="persons.html">人物志</a>
+        <a href="places.html">地区志</a>
+        <a href="about.html" class="is-current">关于</a>
+        <a href="https://github.com/DeanChensj/jiangshan-map" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="lang-switch-link no-hant" href="about-en.html" lang="en" title="Read in English">EN</a>
+        <button id="act-topic-hant" class="hant-toggle-btn no-hant" type="button" aria-pressed="false" title="切換為繁體中文">繁</button>
+      </nav>
+    </div>
+  </header>
+  <div class="page-shell has-toc">
+    <aside class="topic-toc" aria-label="本页目录">
+      <div class="toc-heading">本页目录</div>
+      <ul class="toc-list">
+        <li><a class="toc-link is-active" href="#sec-features">一、玩法一览</a></li>
+        <li><a class="toc-link" href="#sec-controls">二、快捷操作</a></li>
+        <li><a class="toc-link" href="#sec-sharing">三、分享与嵌入</a></li>
+        <li><a class="toc-link" href="#sec-disclaimer">四、数据与声明</a></li>
+        <li><a class="toc-link" href="#sec-contact">五、勘误与联系</a></li>
+      </ul>
+    </aside>
+    <main class="main-col">
+      <article class="hero-card">
+        <h1>关于「江山时序」</h1>
+        <p>「江山时序」（Jiangshan Historical Atlas）是一幅开源免费的中国历史交互地图时间轴，自公元前 403 年《资治通鉴》开篇「三家分晋」延展至现代。地图随年份同步呈现历代政权疆域、州郡政区、黄河改道与古海岸线，并汇集古城名关沿革、编年大事、历史人物行迹与双阵营事件沙盘。</p>
+      </article>
+
+      <section id="sec-features" class="section-card">
+        <h2>一、核心玩法一览</h2>
+        <div class="about-feature-grid">
+          <article class="about-feature-card">
+            <h3>1. 拉轴看疆域与政区演进</h3>
+            <p>同屏对比战国、三国、南北朝与宋辽夏金元等政权分合，阶段变化时浮现上一期朱砂虚线残影。悬停或点击左下角图例可高亮政权并打开档案聚焦镜头，放大悬停可查州郡归属与今省对照。</p>
+            <div class="about-feature-links">
+              <a href="../?year=1415&amp;zoom=1.75&amp;center=115.8,33.2&amp;hover=%E5%BA%94%E5%A4%A9%E5%BA%9C">明永乐 · 应天府</a>
+              <a href="../?year=1100">北宋 · 宋辽夏并立</a>
+            </div>
+          </article>
+          <article class="about-feature-card">
+            <h3>2. 点地溯源：古今沿革与名关</h3>
+            <p>单击任意古城、天下名关（函谷、潼关、剑门、玉门、山海等）或双击地图任意处，即可打开「点地溯源」卡片，纵览该地从郡县到现代省市的政区沿革、王朝建都徽章与定点史事；点卡片内事件可直接跳转回当年。</p>
+            <div class="about-feature-links">
+              <a href="../?year=741&amp;place=%E9%95%BF%E5%AE%89">盛唐 · 长安沿革</a>
+              <a href="../?year=208&amp;place=%E8%B5%A4%E5%A3%81">三国 · 赤壁考据</a>
+            </div>
+          </article>
+          <article class="about-feature-card">
+            <h3>3. 点人溯事与多人同看</h3>
+            <p>在搜索框输入帝王将相或文豪名僧（如张骞、诸葛亮、刘裕、玄奘、李白、苏轼、王阳明），跟随编号图钉与当朝版图重走生平行迹。空格分隔输入多位人物（如 <code class="about-prose-code">李白 杜甫 高适</code>）可合并时间轴，并点「同途」筛出交集站点。</p>
+            <div class="about-feature-links">
+              <a href="../?person=sushi">苏轼宦海行迹</a>
+              <a href="../?person=libai,dufu">李白 · 杜甫同看</a>
+            </div>
+          </article>
+          <article class="about-feature-card">
+            <h3>4. 点事溯局：双阵营沙盘</h3>
+            <p>收录秦灭六国、楚汉之争、安史之乱、靖康之变、靖难之役、太平天国、红军长征等重大历史事件始末沙盘。以朱、黛双色标示双方攻守路线，每推进一站即同步切换对应朝代疆域。</p>
+            <div class="about-feature-links">
+              <a href="../?event=anshi">安史之乱沙盘</a>
+              <a href="../?event=chuhan">楚汉之争沙盘</a>
+            </div>
+          </article>
+          <article class="about-feature-card">
+            <h3>5. 舆图小试：古地名盲猜</h3>
+            <p>从顶栏点击「舆图小试」（或搜「小试」）进入寻址挑战。地图会隐去所有城名标注，依据当朝掌故线索与山川水系直觉扎针定位，完成一局后依距离误差总分授予传统官阶。</p>
+            <div class="about-feature-links">
+              <a href="../?year=-121&amp;quiz=locate">开启西汉小试</a>
+            </div>
+          </article>
+          <article class="about-feature-card">
+            <h3>6. 雅乐、讲解与静态图志</h3>
+            <p>顶栏可开启公有领域古琴雅乐，底部播放栏支持倍速切换与浏览器语音讲解；「图层」菜单可叠加现代省界省名，或取消「重大事件」专看疆域变迁。偏好长文阅读可翻阅 <a href="index.html">专题图志</a>。</p>
+            <div class="about-feature-links">
+              <a href="index.html">图志总览</a>
+              <a href="persons.html">历代人物志</a>
+              <a href="places.html">核心地区志</a>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section id="sec-controls" class="section-card">
+        <h2>二、快捷操作与交互手势</h2>
+        <div class="table-wrap">
+          <table id="tbl-controls" class="data-table">
+            <thead>
+              <tr>
+                <th>操作 / 快捷键</th>
+                <th>功能说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><kbd class="about-kbd">/</kbd> 或 <kbd class="about-kbd">Cmd / Ctrl + K</kbd></td>
+                <td>唤醒左上角搜索框，可检索古今城池、在位帝王与年号、天下名关、古战场大事、人物行迹（支持空格分隔多人同框）及「小试」。</td>
+              </tr>
+              <tr>
+                <td><kbd class="about-kbd">←</kbd> / <kbd class="about-kbd">→</kbd> 或底部 <strong>‹ / ›</strong></td>
+                <td>跳至上 / 下一历史阶段、编年大事或人物站点；按住 <kbd class="about-kbd">Shift + ← / →</kbd> 可按 10 年步长进退。</td>
+              </tr>
+              <tr>
+                <td><kbd class="about-kbd">Space</kbd>（空格键）</td>
+                <td>播放或暂停时间轴演进（行迹与沙盘模式下自动逐站巡礼），可配合底部播放栏倍速（0.5×–4×）与语音讲解。</td>
+              </tr>
+              <tr>
+                <td><kbd class="about-kbd">Esc</kbd></td>
+                <td>一键关闭当前展开的「点地溯源」卡片、搜索列表、人物面板或自定义路线。</td>
+              </tr>
+              <tr>
+                <td><strong>单击城池 / 双击地图</strong></td>
+                <td>打开该坐标的「点地溯源」沿革卡片；点击卡片右上角展开按钮可平铺全部朝代沿革。</td>
+              </tr>
+              <tr>
+                <td><strong>悬停 / 点击左下角图例</strong></td>
+                <td>悬停政权色块高亮对应疆域；点击打开政权档案（存续年代、都城与简介）并将镜头聚焦至该政权。</td>
+              </tr>
+              <tr>
+                <td><strong>时间轴缩放与复原</strong></td>
+                <td>桌面端在时间轴上滚动滚轮缩放（按住 <kbd class="about-kbd">Shift</kbd> 滚动可平移），触屏长按时间轴可放大精调；双击时间轴恢复全览。</td>
+              </tr>
+              <tr>
+                <td><strong>图层 · 取消「重大事件」</strong></td>
+                <td>在右上角「图层」菜单取消勾选后，步进与自动播放将仅停靠疆域版图发生变化的年份。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="sec-sharing" class="section-card">
+        <h2>三、分享深链、网页嵌入与开发者接入</h2>
+        <p>地址栏会随你浏览的年份、政权、地点与人物实时更新，复制当前网址即可把指定历史瞬间分享给朋友。常用参数如下：</p>
+        <div class="table-wrap">
+          <table id="tbl-deeplinks" class="data-table">
+            <thead>
+              <tr>
+                <th>参数</th>
+                <th>用法与可点击示例</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="about-prose-code">?year=</code></td>
+                <td>跳转至指定年份（负数为公元前，无公元 0 年）：<a href="../?year=-403">前 403 年三家分晋</a> · <a href="../?year=648">648 年盛唐安西四镇</a></td>
+              </tr>
+              <tr>
+                <td><code class="about-prose-code">?year=&amp;place=</code></td>
+                <td>单点落针或自动绘制诗词/行军路线（支持跨年逗号一一对应）：<a href="../?year=819&amp;place=%E8%93%9D%E5%85%B3">韩愈蓝关</a> · <a href="../?year=763&amp;place=%E5%89%91%E5%A4%96,%E5%B7%B4%E5%B3%A1,%E5%B7%AB%E5%B3%A1,%E8%A5%84%E9%98%B3,%E6%B4%9B%E9%98%B3">杜甫 763 归乡路</a> · <a href="../?year=1079,1080,1094,1097&amp;place=%E6%B9%96%E5%B7%9E,%E9%BB%84%E5%B7%9E,%E6%83%A0%E5%B7%9E,%E5%84%8B%E5%B7%9E">苏轼贬谪路</a></td>
+              </tr>
+              <tr>
+                <td><code class="about-prose-code">?person=</code> / <code class="about-prose-code">?event=</code></td>
+                <td>展阅人物行迹、多人同看或双阵营沙盘：<a href="../?person=zhangqian">张骞出使西域</a> · <a href="../?event=qintongyi">秦灭六国</a></td>
+              </tr>
+              <tr>
+                <td><code class="about-prose-code">?lang=</code></td>
+                <td>切换简繁中文与英文界面：<a href="../?lang=zh-tw">繁体中文版</a> · <a href="../?lang=en">English Edition</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="about-subhead">网页嵌入（iframe）</h3>
+        <p>在任意分享链接后追加 <code class="about-prose-code">&amp;embed=1</code> 即可嵌入博客、课程网站或 Notion：嵌入视图会自动隐藏导航与侧栏，并需先点一下地图才可缩放平移，以免卡住页面滚动。另可搭配 <code class="about-prose-code">from=</code> / <code class="about-prose-code">to=</code> 限定时间范围、<code class="about-prose-code">lock=1</code> 锁定单年或 <code class="about-prose-code">autoplay=1</code> 自动播放：</p>
+        <pre class="about-code-block"><code>&lt;iframe
+  src=&quot;https://map.xhja.cn/?embed=1&amp;amp;year=1104&amp;amp;trace=101.778,36.617&amp;amp;from=1072&amp;amp;to=1126&quot;
+  width=&quot;100%&quot; height=&quot;480&quot; loading=&quot;lazy&quot; style=&quot;border:0&quot;
+  title=&quot;江山时序 · 公元1104年 北宋&quot;&gt;&lt;/iframe&gt;</code></pre>
+
+        <h3 class="about-subhead">AI Agent、MCP 与 GeoJSON 导出</h3>
+        <p>面向大模型与开发者，项目提供 <a href="https://map.xhja.cn/llms.txt" target="_blank" rel="noopener">llms.txt</a>、零依赖本地 MCP Server（<a href="https://github.com/DeanChensj/jiangshan-map/blob/main/scripts/mcp_server.js" target="_blank" rel="noopener noreferrer">scripts/mcp_server.js</a>）以及浏览器端 <code class="about-prose-code">window.atlasAPI</code> 与 WebMCP（<code class="about-prose-code">navigator.modelContext</code>）接口，无需模型手算经纬度即可按年份与地名调用地图。</p>
+        <p>如需在其他地图引擎中使用矢量图层，可通过 <a href="https://github.com/DeanChensj/jiangshan-map/blob/main/scripts/export_geojson.js" target="_blank" rel="noopener noreferrer">scripts/export_geojson.js</a> 在本地导出标准 RFC 7946 GeoJSON（默认不包含受 CHGIS 条款限制的郡州府边界图层）。</p>
+      </section>
+
+      <section id="sec-disclaimer" class="section-card">
+        <h2>四、数据来源、授权与声明</h2>
+        <div class="about-notice-box">
+          <p><strong>近似边界声明：</strong>地图中的历史疆域与政区边界为示意性近似，用于直观呈现各时期大致的管辖范围与自然山川分界，并非精确测绘成果，请勿作为权威边界依据引用。</p>
+          <p><strong>学术参考说明：</strong>历代疆域与政区边界依据史籍整理并参照谭其骧主编《中国历史地图集》核对；本仓库不包含该图集的任何图像或原始数据。</p>
+        </div>
+
+        <div class="table-wrap">
+          <table id="tbl-licenses" class="data-table is-wide-table">
+            <thead>
+              <tr>
+                <th>图层 / 内容</th>
+                <th>来源说明</th>
+                <th>授权与限制</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>代码与工具脚本</td>
+                <td>本项目（前端页面、构建脚本、CLI、MCP 服务）</td>
+                <td>GPL-3.0</td>
+              </tr>
+              <tr>
+                <td>政权疆域轮廓（<code class="about-prose-code">polity</code>）</td>
+                <td>以 <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noopener noreferrer">aourednik/historical-basemaps</a>（GPL-3.0）为起点，依据史籍手工重绘</td>
+                <td>GPL-3.0</td>
+              </tr>
+              <tr>
+                <td>一级政区（<code class="about-prose-code">region</code>：刺史部 / 道 / 路 / 省等）</td>
+                <td>依据史籍手工绘制</td>
+                <td>GPL-3.0</td>
+              </tr>
+              <tr>
+                <td><strong>郡 / 州 / 府级边界（<code class="about-prose-code">prefecture</code>）</strong></td>
+                <td>源自 <strong>CHGIS V6</strong> 与 <strong>Robert M. Hartwell China Historical GIS</strong>，简化至 0.01° 并经手工调整（含战国与秦的郡）</td>
+                <td><strong>不适用 GPL-3.0。</strong>仅限本站非商业学术科普展示，禁止转载或再分发</td>
+              </tr>
+              <tr>
+                <td>古地名、重大事件、行迹、人物年谱与沿革</td>
+                <td>本项目依据《资治通鉴》及历代正史整理</td>
+                <td>GPL-3.0</td>
+              </tr>
+              <tr>
+                <td>现代省界</td>
+                <td>DataV GeoAtlas（阿里云）</td>
+                <td>以 DataV GeoAtlas 条款为准</td>
+              </tr>
+              <tr>
+                <td>河流、湖泊、周边国家</td>
+                <td>公有领域地理数据</td>
+                <td>公有领域</td>
+              </tr>
+              <tr>
+                <td>地形晕渲</td>
+                <td>基于 AWS Terrain Tiles（公有领域的 SRTM、GMTED2010、ETOPO1）渲染，仓库仅发布最细约 1 km/像素的晕渲图片</td>
+                <td>GPL-3.0（图片）</td>
+              </tr>
+              <tr>
+                <td>古琴雅乐录音</td>
+                <td>Wikimedia Commons（《流水》《平沙落雁》《阳关三叠》《醉渔唱晚》《酒狂》）</td>
+                <td>公有领域</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="about-subhead">郡 / 州 / 府级边界（CHGIS）说明</h3>
+        <p>该图层不适用 GPL-3.0，仅用于本站非商业的历史地理科普展示，请勿从本仓库截取或再分发。如需郡州府边界数据，请至 CHGIS 官方渠道（Harvard Dataverse）按其条款获取（本地导出脚本默认不含该图层，仅在本地学术用途加 <code class="about-prose-code">--with-prefectures</code> 时导出）。引用格式：<em>CHGIS, Version: 6. © Fairbank Center for Chinese Studies of Harvard University and the Center for Historical Geographical Studies at Fudan University, 2016.</em> 数据溯源细节见 <a href="https://github.com/DeanChensj/jiangshan-map/blob/main/data/atlas/README.md" target="_blank" rel="noopener noreferrer">data/atlas/README.md</a>。</p>
+
+        <h3 class="about-subhead">转载、Fork 与镜像规范</h3>
+        <ul class="about-prose-list">
+          <li><strong>转载与署名：</strong>复用 GPL-3.0 图层或数据时，请注明「江山时序 Jiangshan Atlas」并附 <a href="https://github.com/DeanChensj/jiangshan-map" target="_blank" rel="noopener noreferrer">GitHub 仓库链接</a> 及上文所列原始来源；含郡州府边界图层的截图同样受 CHGIS 条款约束。</li>
+          <li><strong>Fork 与衍生部署：</strong>欢迎基于开源代码二次开发或自行部署。请使用 GitHub <strong>Fork</strong> 创建仓库以便访客追溯上游，保留页面中的 GitHub 开源链接，并在网站及说明中注明为第三方部署或衍生项目。</li>
+          <li><strong>官方站点：</strong>官方网站唯一地址为 <a href="https://map.xhja.cn/">https://map.xhja.cn/</a>，第三方部署请勿以官方站点身份出现（可标注「基于江山时序」或「江山时序非官方镜像」）。</li>
+        </ul>
+      </section>
+
+      <section id="sec-contact" class="section-card">
+        <h2>五、勘误、贡献与权利人联系</h2>
+        <ul class="about-prose-list">
+          <li><strong>留言与史料勘误：</strong>发现年份、地名沿革或史料出处有误，可在 <a href="../">交互舆图</a> 右上角「⋯」菜单点击「访客留言 · 史料勘误」直接反馈，提交 <a href="https://github.com/DeanChensj/jiangshan-map/issues/new?template=data-error.yml" target="_blank" rel="noopener noreferrer">GitHub 纠错 Issue</a>（欢迎附上出处），或发邮件至 <a href="mailto:deancsj@gmail.com">deancsj@gmail.com</a>。</li>
+          <li><strong>参与项目共建：</strong>查阅 <a href="https://github.com/DeanChensj/jiangshan-map/blob/main/CONTRIBUTING_ZH.md" target="_blank" rel="noopener noreferrer">中文贡献指南（CONTRIBUTING_ZH.md）</a> 了解数据规范与校验流程。</li>
+          <li><strong>权利人联系：</strong>如果您是本仓库中某项内容的权利人且认为使用不当，请提 <a href="https://github.com/DeanChensj/jiangshan-map/issues" target="_blank" rel="noopener noreferrer">GitHub Issue</a> 或致信 <a href="mailto:deancsj@gmail.com">deancsj@gmail.com</a>，我们将及时回复并按需处理或移除。</li>
+          <li><strong>创作手记：</strong>欢迎阅读 <a href="https://deanchen.me/history/atlas/2026/10/25/jiangshan-map-story.html" target="_blank" rel="noopener noreferrer">《从历史课本里的插图，到 GitHub 1k star：「江山时序」背后的故事》</a> 与 <a href="https://deanchen.me/about/" target="_blank" rel="noopener noreferrer">作者主页</a>。</li>
+        </ul>
+      </section>
+      <div class="footer-oss-bar">
+        <div class="footer-oss-text"><strong>江山时序完全开源（GPL-3.0）</strong> · 欢迎查看源码或参与勘误</div>
+        <a class="footer-star-pill" href="https://github.com/DeanChensj/jiangshan-map" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span class="star-mark" aria-hidden="true">★</span>
+          <span>在 GitHub 上点 Star →</span>
+        </a>
+      </div>
+      <footer class="page-footer">
+        <div>© 江山时序 · <a href="../">deanchen.me/jiangshan-map</a> · 历史疆域与政区为示意性近似</div>
+        <div><a href="index.html">图志总览</a> · <a href="about.html">关于与声明</a> · <a href="mailto:deancsj@gmail.com">勘误反馈</a></div>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -25,8 +25,9 @@ const {
   isStandalonePersonMonograph,
 } = require('./topics/config');
 const { loadAtlasRuntime, loadSourcesBundle, loadTopicsData } = require('./topics/runtime');
+const { generateAllOutputs } = require('./build_seo_topics');
 
-function auditAllTopics() {
+function auditAllTopics(outputs = generateAllOutputs()) {
   const errors = [];
   const fail = (ctx, msg) => errors.push(`[${ctx}] ${msg}`);
 
@@ -131,10 +132,8 @@ function auditAllTopics() {
     }
   }
 
-  const htmlFiles = fs
-    .readdirSync(TOPICS_DIR)
-    .filter((f) => f.endsWith('.html'))
-    .sort();
+  const pageMap = new Map(outputs.allTopicPages.map((p) => [p.filename, p.html]));
+  const htmlFiles = [...pageMap.keys()].sort();
   const htmlFileSet = new Set(htmlFiles);
 
   const placeSlugSet = new Set((placesCatalog || []).map((pl) => `place-${pl.slug}.html`));
@@ -146,7 +145,7 @@ function auditAllTopics() {
     featuredTopics.length +
     standalonePersons.length +
     (placesCatalog || []).length +
-    3;
+    5;
   if (htmlFiles.length !== expectedPageTotal) {
     fail('topics/', `Unexpected HTML file count: ${htmlFiles.length} (expected ${expectedPageTotal})`);
   }
@@ -167,7 +166,7 @@ function auditAllTopics() {
   };
 
   for (const f of htmlFiles) {
-    const html = fs.readFileSync(path.join(TOPICS_DIR, f), 'utf8');
+    const html = pageMap.get(f);
 
     // Shell & shared asset checks
     if (/<style\b/i.test(html)) fail(f, 'Inline <style> tag found; must use shared topics/assets/topics.css');
@@ -176,7 +175,14 @@ function auditAllTopics() {
     if (!html.includes(expectedHantAttr)) fail(f, `Missing or stale data-v-hant hash (${expectedHantAttr})`);
     if (!html.includes(`rel="canonical" href="${BASE_URL}/topics/${f}"`)) fail(f, 'Missing or mismatched canonical link');
     if (!html.includes('application/ld+json')) fail(f, 'Missing JSON-LD structured data');
-    if (f !== 'index.html' && f !== 'persons.html' && f !== 'places.html' && !html.includes('../?embed=1&')) {
+    if (
+      f !== 'index.html' &&
+      f !== 'persons.html' &&
+      f !== 'places.html' &&
+      f !== 'about.html' &&
+      f !== 'about-en.html' &&
+      !html.includes('../?embed=1&')
+    ) {
       fail(f, 'Missing ?embed=1 preview iframe');
     }
 
@@ -351,8 +357,16 @@ function auditAllTopics() {
       }
 
       // Other relative file links (e.g., tang.html, assets/topics.css, ../assets/favicon.svg, ../sitemap.xml)
-      const resolved = path.resolve(TOPICS_DIR, relPath.split('#')[0]);
-      if (!fs.existsSync(resolved)) {
+      const targetRel = relPath.split('#')[0];
+      const resolved = path.resolve(TOPICS_DIR, targetRel);
+      const relToTopics = path.relative(TOPICS_DIR, resolved);
+      const isGeneratedTopicHtml =
+        !relToTopics.startsWith('..') &&
+        !path.isAbsolute(relToTopics) &&
+        !relToTopics.includes(path.sep) &&
+        relToTopics.endsWith('.html');
+      const exists = isGeneratedTopicHtml ? htmlFileSet.has(relToTopics) : fs.existsSync(resolved);
+      if (!exists) {
         fail(f, `Broken relative target "${rawUrl}" (resolved ${path.relative(ROOT, resolved)})`);
       }
     }
@@ -453,10 +467,28 @@ function auditAllTopics() {
       }
     }
 
+    if (f.startsWith('journey-') && f.endsWith('.html')) {
+      const jk = f.slice('journey-'.length, -'.html'.length);
+      const prof = personByKey.get(jk);
+      if (!prof || !prof.descZh) {
+        fail(f, `Missing PERSON_DETAILS.descZh for curated journey "${jk}"`);
+      } else if (!html.includes('class="person-bio-card"') || !html.includes('人物小传') || !html.includes(prof.descZh)) {
+        fail(f, `Journey page must render reusable .person-bio-card with ${jk} biography`);
+      }
+    }
+
     if (standalonePersonBySlug.has(f)) {
       const prof = standalonePersonBySlug.get(f);
       if (!html.includes(`../?embed=1&amp;person=${prof.key}`) && !html.includes(`../?embed=1&person=${prof.key}`)) {
         fail(f, `Missing embedded map iframe for ?person=${prof.key}`);
+      }
+      if (prof.descZh) {
+        const expectedBadge = prof.isRelic ? '国器本纪' : '人物小传';
+        if (!html.includes('class="person-bio-card"') || !html.includes(expectedBadge) || !html.includes(prof.descZh)) {
+          fail(f, `Person monograph with descZh must render .person-bio-card (${expectedBadge})`);
+        }
+      } else if (html.includes('class="person-bio-card"')) {
+        fail(f, 'Person monograph without descZh must not render empty .person-bio-card');
       }
       const stopCardsCount = (html.match(/<div class="stop-card">/g) || []).length;
       const expectedEvCount = getPersonEventCount(prof.key);
@@ -548,14 +580,15 @@ function auditAllTopics() {
 }
 
 if (require.main === module) {
-  const errors = auditAllTopics();
+  const outputs = generateAllOutputs();
+  const errors = auditAllTopics(outputs);
   if (errors.length) {
     console.error(`✗ Topic audit failed with ${errors.length} error(s):`);
     for (const e of errors.slice(0, 30)) console.error(`  - ${e}`);
     if (errors.length > 30) console.error(`  ... and ${errors.length - 30} more`);
     process.exitCode = 1;
   } else {
-    const pageCount = fs.readdirSync(TOPICS_DIR).filter((f) => f.endsWith('.html')).length;
+    const pageCount = outputs.allTopicPages.length;
     console.log(`✓ All ${pageCount} topic monographs passed link, asset, schema & historical invariant checks`);
     process.exitCode = 0;
   }

@@ -132,4 +132,59 @@ function section(s, startMark, endMark) {
   }
 }
 
+// ---------- 4) 「boot script 必须在 atlas_track.js 之前」断言 ----------
+// 上游新增（2026-12-01 那批 timeline 改动引入）：
+//     const trackPos = indexHtml.indexOf('js/atlas_track.js?v=');
+//     ... && m.index < trackPos ...
+// 本站根本不加载 atlas_track.js，indexOf 返回 -1，于是「m.index < -1」必然为假，
+// 7 个 boot script 全部报错。改为：只有真的存在 atlas_track.js 时才比较位置。
+{
+  const p = 'scripts/tests/suite_search_runtime.js';
+  let s = read(p);
+  // 幂等标记：打过补丁后该段里一定有 trackPosGuard
+  if (!s.includes('trackPosGuard')) {
+    const start = s.indexOf("        const trackPos = indexHtml.indexOf('js/atlas_track.js?v=');");
+    // 下一段注释是这段 for 循环的天然右边界，别用括号匹配（转义的反引号会搞乱）
+    const endMark = '        // _ensureSearchIndex must reuse precomputed p.evCount';
+    const end = s.indexOf(endMark);
+    if (start >= 0 && end > start) {
+      const newBlock = `        // 本站在 map.xhja.cn 不加载 atlas_track.js（属上游统计），
+        // indexOf 会返回 -1，不能直接参与「在此之前」的位置比较。
+        const trackPos = indexHtml.indexOf('js/atlas_track.js?v=');
+        const trackPosGuard = trackPos >= 0; // trackPosGuard: 只有真的存在才比较顺序
+        const bootScriptTags = [
+          'js/china_geo_data.js',
+          'js/atlas_boot.js',
+          'js/map_data.js',
+          'js/lore_core.js',
+          'js/app.js',
+          'js/atlas_search.js',
+          'js/atlas_api.js',
+        ];
+        for (const relPath of bootScriptTags) {
+          const m = indexHtml.match(
+            new RegExp(\`<script\\\\b([^>]*?)\\\\bsrc="\${relPath.replace('.', '\\\\.')}\\\\?v=[0-9a-f]+"([^>]*)><\\\\/script>\`)
+          );
+          assert(
+            m &&
+              /\\bdefer\\b/i.test(\`\${m[1]} \${m[2]}\`) &&
+              m.index > 0 &&
+              m.index < ldJsonPos &&
+              (!trackPosGuard || m.index < trackPos),
+            \`Boot script \${relPath} must be discovered in <head> via <script defer> before JSON-LD and atlas_track.js\`
+          );
+        }
+`;
+      s = s.slice(0, start) + newBlock + s.slice(end);
+      write(p, s);
+      changed++;
+      console.log('boot script 顺序断言：已重打（允许站点不加载 atlas_track.js）');
+    } else {
+      console.log('boot script 顺序断言：未匹配（检查上游是否又改了写法）');
+    }
+  } else {
+    console.log('boot script 顺序断言：已是本站版');
+  }
+}
+
 console.log(`\n共重打 ${changed} 处断言`);

@@ -5,68 +5,88 @@
 
 ## 一、结论先说
 
-**能同步，而且冲突很少。** 原因是我们的改动和上游的改动天然错开：
+**能同步，但冲突数量随上游策略变化，别指望「零冲突」。**
+
+我们的改动和上游的改动大体错开：
 
 | 谁 | 主要动哪些文件 |
 | --- | --- |
-| 上游 | `data/atlas/**`（疆域几何）、`data/sources/**`、`js/*.js`（数据与渲染）、`scripts/tests/**` |
-| 我们 | `index.html`（域名/字体/统计）、`topics/*.html` + `sitemap.xml`（域名替换）、`esa.jsonc`、新增落地页、新增脚本 |
+| 上游 | `data/atlas/**`（疆域几何）、`data/sources/**`、`js/*.js`（数据与渲染）、`scripts/tests/**`、`scripts/topics/**`（生成器） |
+| 我们 | `index.html`（域名/字体/统计）、`topics/*.html` + `sitemap.xml`（生成并入库）、`llms.txt`、`esa.jsonc`、新增落地页、新增脚本 |
 
-唯一真正重叠的是 `index.html` 和 `js/app.js`。实测（2026-11-15，上游 3 个提交、18 个文件）
-`git merge` **零冲突**自动完成——因为上游改的是标签里的数据与版本串，我们改的是另几行。
+真正重叠的是 `index.html`、`js/app.js`、`sitemap.xml`、`llms.txt`，以及**整个 `topics/`**。
+
+冲突形态会变，这点要特别记住：
+
+- 2026-11-15：上游 3 个提交、18 个文件，`git merge` **零冲突**
+- 2026-11-21：上游 50 提交 / 277 文件，**43 个冲突**
+- 2026-12-02：上游 147 提交 / 451 文件，**138 个冲突**，其中 128 个是 `topics/*.html` 的
+  **modify/delete**（上游 #504 起不再把生成的专题页提交进仓库，改为部署时构建）
+
+所以「冲突一律取上游」这句话**已经不能照搬**：非 topics 取上游，topics 必须取我们这边
+（否则页面被删光）。详见第二节。
 
 ## 二、标准流程
 
-> 2026-11-18 同步（18 提交 / 91 文件）后的**修正版流程**。
-> 大更新时上游会重生成 `topics/*.html`，直接 `git merge` 会产生几十个冲突，
-> 且上游没有我们的文件、合并后定制会被判定为「删除」。正确做法是下面这套。
+> **2026-12-02 同步（147 提交 / 451 文件）后的现行版流程。**
+> ⚠ 这一版和以前最大的不同：上游 #504 把 `topics/*.html` 从仓库删掉、写进 `.gitignore`，
+> 改成「部署时构建」。本站在 ESA 是**纯静态、无构建步骤**，所以这些页面必须由我们
+> 本地生成并提交。合并时它们的冲突形态从「双方都改」变成「上游删除 / 我们修改」
+> （modify-delete），处理方式随之改变 —— 见下面第 2 步。
 
 ```bash
-cd D:\DSH\xhja\map.xhja.cn
+cd <工作区>/map.xhja.cn
 
 # 0. 先备份（大更新必做）
 git tag "backup-before-sync-$(date +%Y%m%d-%H%M%S)"
+cp -a ./ "/<工作区>/_backup/map-$(date +%Y%m%d-%H%M%S)/" && rm -rf "/<工作区>/_backup/map-*/\.git"
 
 # 1. 拉取上游，先看清楚
-git fetch upstream main
+git fetch upstream main                    # fetch 失败就停，"落后 0" 是假象
+git rev-list --count HEAD..upstream/main   # 为 0 = 没更新，直接汇报，到此为止
 git log --oneline HEAD..upstream/main
 git diff --stat HEAD..upstream/main
 
 # 2. 合并（有冲突是正常的）
-git merge upstream/main
+git merge --no-commit --no-ff upstream/main
 ```
 
-**冲突处理原则：一律取上游版，再用脚本重打定制补丁。**
+**冲突处理原则：非 topics 取上游版；topics 取我们这边，然后整体重建。**
 
 ```bash
-# topics/*.html 冲突：上游整体重生成，逐块手工解不现实
-for f in $(git diff --name-only --diff-filter=U | grep '^topics/'); do
+# (a) 非 topics 的冲突（index.html / js/app.js / sitemap.xml / llms.txt /
+#     README*.md / scripts/tests/* …）一律取上游版
+for f in $(git diff --name-only --diff-filter=U | grep -v '^topics/'); do
   git checkout --theirs -- "$f" && git add "$f"
 done
 
-# index.html / js/app.js / llms.txt 冲突：同样取上游
-for f in index.html js/app.js llms.txt; do
-  git checkout --theirs -- "$f" 2>/dev/null && git add "$f"
+# (b) topics/*.html 全部是 modify/delete（上游删了，我们改过）
+#     必须取「我们这边」保留文件，再交给生成器整体重建。
+#     ⚠ 以前这里是 --theirs，现在反了：取 theirs 会把页面删掉。
+for f in $(git diff --name-only --diff-filter=U | grep '^topics/'); do
+  git checkout --ours -- "$f" && git add "$f"
 done
 ```
 
-然后**按顺序**重跑定制脚本（都是幂等的）：
+然后**按顺序**重跑定制脚本（全部幂等，可重复执行）：
 
 ```bash
-node scripts/customize.js              # 域名替换、字体自托管、去上游统计
+node scripts/customize.js              # 域名替换、字体自托管、去上游统计（跳过 workers/）
 node scripts/attribution.js            # 署名与星标文案
 node scripts/inject-stats.js           # 注入 xhja.cn 访客统计（load 后异步）
 node scripts/seo-patch.js              # 首页 title/keywords + 隐藏目录总览区块
-node scripts/build-landing-pages.js    # 重建两个 SEO 落地页
+node scripts/llms-patch.js             # llms.txt：仓库指本站、落地页入口、两条 AI 问答
 node scripts/patch-test-assertions.js  # 重打测试里认可本站定制的断言
-node scripts/sync_version.js           # 重算缓存串（不能省，见第三节）
+node scripts/build-topic-pages.js      # 重建 topics/*.html + 两个落地页 + sitemap（**不能省**）
+node scripts/sync_version.js           # 重算缓存串（不能省！见第三节）
 ```
 
 验证（两个都必须过）：
 
 ```bash
-node scripts/verify-localization.js          # 25 项定制检查，必须 25/25
-node scripts/validate_atlas.js --suite=core,trace,cartography,ui
+node scripts/verify-localization.js          # 28 项定制检查，必须 28/28
+node scripts/validate_atlas.js --suite=core,trace,cartography,ui   # 全功能测试，必须全绿
+node scripts/build_seo_topics.js --check     # CI 同款：生成物与 sitemap/llms/index 一致
 ```
 
 通过后提交推送：
@@ -87,15 +107,18 @@ python -c "exec(open(r'D:\DSH\xhja\_esa\aliyun.py').read().split('if __name__')[
 
 | 脚本 | 为什么必须有 |
 | --- | --- |
-| `customize.js` | 域名替换、字体自托管、去 Google Fonts/vercount/beacon/atlas_track。**2026-11-21 起用逐行删除字体 link**，不再依赖注释块结构（上游改过两次写法） |
+| `customize.js` | 域名替换、字体自托管、去 Google Fonts/vercount/beacon/atlas_track。**2026-11-21 起用逐行删除字体 link**，不再依赖注释块结构（上游改过两次写法）。**2026-12-02 起整目录跳过 `workers/`**（见第五节） |
 | `attribution.js` | 星标按钮指向本仓库、「更多」菜单标注原作者 |
 | `inject-stats.js` | 访客统计是上游没有的，取上游版 index.html 后必丢。用 load 后异步注入，避开上游「不得有外部 defer script」的断言 |
 | `seo-patch.js` | 首页 title/keywords 与隐藏目录总览区块，同上 |
-| `patch-test-assertions.js` | 上游把字体/beacon/atlas_track 写死成「必须存在」的断言，取上游版测试文件后必被覆盖 |
+| `llms-patch.js` | llms.txt 的仓库指向、IndexNow Key、两个落地页入口、两条中文 AI 问答。**2026-11-21 同步时这 6 项静默丢失**，因为没有脚本、也没有检查项 |
+| `patch-test-assertions.js` | 上游把字体/beacon/atlas_track/boot-script 顺序写死成断言，取上游版测试文件后必被覆盖 |
 | `build-landing-pages.js` | 王朝地图 / 历史人物足迹两个落地页，上游没有 |
+| `build-topic-pages.js` | **2026-12-02 新增。** 上游不再提交 `topics/*.html`，本站无构建步骤，必须本地生成后入库。顺带：打三颗生成器补丁、补回两个落地页、清专题页里的上游统计 |
 
 ⚠ **新增任何「上游没有的改动」时，必须同时写成幂等脚本放进这个清单**，
-否则下次同步一定丢。2026-11-18 就因为 SEO 改动是手工做的，同步后丢了 6 项。
+否则下次同步一定丢。2026-11-18 就因为 SEO 改动是手工做的，同步后丢了 6 项；
+2026-11-15 补的 llms.txt 定制没写脚本，11-21 同步就丢了，直到 12-02 才发现。
 
 ## 三、最容易踩的坑：缓存串不会自动更新
 
@@ -116,44 +139,38 @@ python -c "exec(open(r'D:\DSH\xhja\_esa\aliyun.py').read().split('if __name__')[
 
 ## 四、上游重新生成 topics / sitemap 时
 
-上游的 `scripts/build_seo_topics.js` 会整体重写 `topics/*.html` 和 `sitemap.xml`，
-**用的是它自己的域名**。如果上游改了这些文件，合并后会把我们的域名替换掉。
+> **2026-12-02 起，上游已经不在仓库里放 `topics/*.html` 了**（#504 改成部署时构建），
+> 并把 `/topics/*.html` 写进了 `.gitignore`。本站是纯静态、无构建步骤，所以：
+>
+> - `.gitignore` 里这条规则必须去掉（`build-topic-pages.js` 第 1 步自动做）
+> - 页面必须本地生成并提交（第 3 步）
+> - 上游生成器每次运行都会**删掉**它清单外的 `topics/*.html`，我们那两个落地页每次
+>   都会被删，所以生成后必须立刻补回（第 4 步）
+>
+> ⚠ 不要直接跑 `node scripts/build_seo_topics.js`（不带 `--html-only`）：它会把
+> `index.html` 里的 Google Fonts `<link>` 写回去、把域名写回 `deanchen.me`。
+> 而且它的 `generateAllOutputs()` 在**生成阶段**就会断言「首页必须有两个 Google Fonts
+> link」，字体自托管后直接抛错 —— 所以 `build-topic-pages.js` 给生成器打了补丁让它跳过。
 
-判断方法：
+判断定制有没有丢：
 
 ```bash
-node scripts/verify-localization.js     # 若 "sitemap.xml 全部指向本站" 变 LOST
+node scripts/verify-localization.js                     # 28 项，任一 LOST 都要回去查哪步没跑
+grep -rl "vercount\|cloudflareinsights" topics/*.html   # 应为空
 ```
 
-修复：重跑我们自己的定制脚本（幂等，可重复执行）：
-
-```bash
-node scripts/customize.js        # 域名替换 + 字体 + 去统计
-node scripts/attribution.js      # 署名与星标文案
-node scripts/build-landing-pages.js   # 重建两个落地页（王朝地图 / 历史人物足迹）
-```
-
-⚠ 注意 `build_seo_topics.js` 是上游的生成器，直接跑它会把域名写回 `deanchen.me`。
-**不要单独运行它**，除非改完域名后再跑一遍 `customize.js`。
-
-> 2026-11-15 这次同步中，上游没有动 `topics/` 与 `sitemap.xml`，所以未受影响。
+修复一律是重跑 `node scripts/build-topic-pages.js`（幂等）。
 
 ## 五、出现冲突怎么办
 
 ### index.html 冲突
 大概率是「我们删了 Google Fonts / 统计脚本，上游改了附近的行」。
-
-原则：**保留我们的删除**，只吸收上游对其它部分的改动。判断方法：
-
-```bash
-git diff --diff-filter=U index.html    # 看冲突块
-```
-
-处理完后跑 `node scripts/verify-localization.js`，它会精确告诉你哪一项丢了。
+实际做法还是「取上游版 + 重跑脚本」（`customize.js` / `seo-patch.js` / `inject-stats.js`），
+处理完跑 `node scripts/verify-localization.js`，它会精确告诉你哪一项丢了。
 
 ### js/app.js 冲突
 我们只改了 3 处（星标文案、`baseSiteUrl`、署名副标题），上游改的是数据逻辑。
-按行取舍即可，处理完同样跑验证脚本。
+取上游版再跑 `attribution.js` 即可。
 
 ### 数据文件冲突（data/atlas/**）
 **一律取上游**。这些是古地图几何数据，我们没有也不该有自己的修改：
@@ -163,14 +180,52 @@ git checkout --theirs data/atlas/
 git add data/atlas/
 ```
 
-## 六、这次同步的实证（2026-11-15）
+### topics/*.html 冲突
+**取「我们这边」（`--ours`）**，然后交给 `build-topic-pages.js` 整体重建。
+不要逐块手工解：上游一次重生成上百个文件，手工解必然漏。
 
+### workers/ 冲突
+**一律取上游，不要做域名替换**。`workers/` 是上游自己部署在 Cloudflare 上的 Worker
+（feedback / stats），本站不部署也不调用（前端 `js/atlas_feedback.js` 里写的是
+`feedback.deanchen.me`）。`customize.js` 已整目录跳过它。
+
+2026-12-02 踩过：域名替换把 `workers/feedback/test.js` 里的
+`Referer: 'https://deanchen.me/jiangshan-map/?year=741'` 改成了本站地址，而 Worker 的
+允许来源清单里只有 `deanchen.me`，上游 12-01 新加的 CI 断言（期望 201）直接变 403 失败。
+
+## 六、历次同步的实证
+
+### 2026-12-02（147 提交 / 451 文件 / +110,634 行）
+- 上游 147 提交：49 feat、65 fix、11 data、7 perf，其余 chore/refactor/docs/style
+- 主要内容：38 位人物志 + 两批人物传记；新专题 7 条（靖难、太平天国、刘裕等）；
+  唐/宋/明/清多处疆界与政区精校；时间轴缩放（滚轮/长按/双指）重构；
+  新增「关于与指南」中英页；答题分享海报；反馈 Worker 后台
+- 冲突 138 个：128 个 topics（modify/delete）+ 10 个普通冲突
+- 合并后跑完整套脚本：`verify-localization.js` **28/28**、
+  `validate_atlas.js` 四套件**全绿**（48 秒）、`build_seo_topics.js --check` 通过、
+  上游 CI 的 audit 系列（topology / prefectures / sources / topics / layout / perf）全过
+- **本次新踩的 5 个坑**（都已修进脚本）：
+  1. 上游 #504 删掉 `topics/*.html` 并写进 `.gitignore` → 新建 `build-topic-pages.js`
+  2. 生成器硬断言首页有 Google Fonts link → 打补丁「找不到就跳过」
+  3. 生成器 sitemap 去重正则写死上游域名（`customize.js` 是字面量替换，匹配不到带反斜杠
+     转义的写法）→ 每跑一次就重复追加全部 topics URL，核心测试的幂等断言失败 → 改成域名无关
+  4. 上游断言「boot script 必须在 atlas_track.js 之前」，站点不加载该文件、
+     `indexOf` 返回 -1 → `patch-test-assertions.js` 新增第 4 处补丁
+  5. 专题页模板自带上游 vercount + Cloudflare beacon：线上 141 个专题页一直在加载境内
+     不可达的统计，此前无人发现 → `build-topic-pages.js` 生成后统一清除
+
+### 2026-11-21（50 提交 / 277 文件）
+- 上游 50 提交：新增 65 个人物专题 + 22 个城市专题 + 139 人物目录、topics 生成器模块化、
+  GFW Resilience（字体/统计改 data- 属性延迟加载）、大量史料考据修正
+- 冲突 43 个，全部取上游版后重跑脚本
+- 踩坑：自定义字体 link 漏删（上游改成 `data-font-href`）、外链 `defer` 断言
+- **遗留问题**：llms.txt 的 6 项定制在这个版本里静默丢失（当时没脚本、也没检查项），
+  2026-12-02 才发现并补成 `llms-patch.js`
+
+### 2026-11-15（3 提交 / 18 文件）
 - 上游 3 个提交：`#402` 三国地名史料、`#406` 中文标签分隔点、`#407` 唐代西突厥
-- 改动 18 个文件，其中 16 个是我们没碰过的
-- `git merge` **零冲突**
-- 合并后 `verify-localization.js` **25/25 通过**
-- 发现并修复了缓存串未更新的问题（`sync_version.js`）
-- `validate_atlas.js` 四个套件全部通过（21.3 秒）
+- `git merge` 零冲突；`verify-localization.js` 25/25（当时是 25 项）
+- 发现并修复缓存串未更新的问题（`sync_version.js`）
 
 ## 七、能不能全自动
 
@@ -179,6 +234,7 @@ git add data/atlas/
 
 1. 合并是**语义判断**，不是机械操作。比如上游重生成 `topics/` 会把域名写回，
    自动合并会静默把站点改坏（页面还能开，只是 canonical 全指错了）。
+   2026-12-02 这次还证明：连「冲突该取 theirs 还是 ours」都会随上游策略变（#504 之后反过来）。
 2. 站点是你的门面，宁可不更新，也不要自动推一版坏的上去。
 
 如果你想省事，更稳妥的半自动方案是：定时任务**只做检测**——发现上游有新提交就在
