@@ -97,11 +97,22 @@ git commit -m "merge: 同步上游 <描述>"
 git push origin main
 ```
 
-ESA 会自动构建（约 50 秒）。**偶尔 webhook 会丢**，若 2 分钟没动静就手动触发：
+ESA 会自动构建（约 50 秒）。**偶尔 webhook 会丢**，2 分钟没动静就手动触发。
+工具在仓库外（不入库、不写密钥）：`<工作区>/_esa/aliyun.py`
 
 ```bash
-python -c "exec(open(r'D:\DSH\xhja\_esa\aliyun.py').read().split('if __name__')[0]); print(call('CreateRoutineBuild', endpoint='esa.cn-hangzhou.aliyuncs.com', method='POST', RoutineName='map-xhja-cn', Branch='main'))"
+# 凭据用环境变量给，不要写进任何文件
+export ALIYUN_AK_ID=...   ALIYUN_AK_SECRET=...
+python3 <工作区>/_esa/aliyun.py build --routine map-xhja-cn --branch main   # 触发
+python3 <工作区>/_esa/aliyun.py poll  --routine map-xhja-cn --timeout 600  # 轮询到 succeed
 ```
+
+⚠ 两个 RPC 签名坑（都实测踩过）：
+1. **HMAC 的 key 必须是 `Secret + "&"`**，末尾的 `&` 漏了会一直 `SignatureDoesNotMatch`。
+2. **StringToSign 的第一段必须是与实际请求一致的 HTTP 方法**。写死 `GET` 却发 `POST`
+   同样 `SignatureDoesNotMatch` —— 服务端返回里会给出它算的 string-to-sign，
+   第一段就是 `POST`，照着对最快定位。
+3. `GetRoutineBuild` 必须带 `RoutineBuildId`（触发时返回），否则 400 `MissingRoutineBuildId`。
 
 ## 二·五、这套脚本是怎么来的（别删）
 
