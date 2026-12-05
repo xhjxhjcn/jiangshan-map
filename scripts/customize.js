@@ -149,6 +149,57 @@ if (html !== beforeAnalytics) {
 // GitHub 按钮
 html = html.split('https://github.com/DeanChensj/jiangshan-map').join('https://github.com/xhjxhjcn/jiangshan-map');
 
+// ---------- 反镜像守卫：把本站登记为「官方站」----------
+// 上游 #629（2026-12-04）在 <head> 最前面加了一段 #atlas-wrapper-guard 内联脚本：
+//   命中小程序 web-view / 跨域非 embed iframe → 硬拦截；
+//   命中「不在 OFFICIAL_HOSTS 里的域名」 → 判定为第三方镜像，页面顶部挂一条
+//   **不可关闭**的横幅：「第三方部署或镜像站点 · 唯一官方站 deanchen.me/jiangshan-map」。
+//
+// ⚠ 危险点：OFFICIAL_HOSTS 里只有 deanchen.me / localhost / 127.0.0.1 / file:，
+//   **没有 map.xhja.cn**。照原样上线，本站自己会被判成镜像站，
+//   每个访客都会被告知「你在镜像站上，请去 deanchen.me」——等于给自家站点挂了个
+//   「非官方」标签，还把流量往外送。2026-12-05 同步时发现（verify-localization
+//   当时查不出来，因为它是新加的逻辑）。
+//
+// 处理：把本站域名登记进 OFFICIAL_HOSTS，并把镜像横幅文案里指向上游的地址改成本站。
+// 上游的「小程序硬拦截 / 跨域 iframe 硬拦截 / ?embed=1 放行」逻辑一概保留不动。
+{
+  const beforeGuard = html;
+  const GUARD_ANCHOR = `      var OFFICIAL_HOSTS = {
+        'deanchen.me': 1,
+        'www.deanchen.me': 1,`;
+  const GUARD_WITH_SITE = `      var OFFICIAL_HOSTS = {
+        // 本站部署（map.xhja.cn）就是官方站，必须登记，否则自家域名会被判成镜像
+        'map.xhja.cn': 1,
+        'www.map.xhja.cn': 1,
+        'deanchen.me': 1,
+        'www.deanchen.me': 1,`;
+
+  if (html.includes(GUARD_ANCHOR)) {
+    html = html.replace(GUARD_ANCHOR, GUARD_WITH_SITE);
+    console.log('反镜像守卫：已把 map.xhja.cn 登记为官方站');
+  } else if (html.includes(`'map.xhja.cn': 1,`)) {
+    console.log('反镜像守卫：本站域名已在白名单');
+  } else if (html.includes('#atlas-wrapper-guard')) {
+    console.warn('⚠ 反镜像守卫：找到守卫脚本但 OFFICIAL_HOSTS 结构变了，需更新 customize.js');
+  } else {
+    console.log('反镜像守卫：上游本版没有该脚本');
+  }
+
+  // 镜像横幅文案里的上游地址 → 本站（守卫生效时，指向本站才合理）
+  html = html
+    .split('唯一免费官方站：deanchen.me/jiangshan-map')
+    .join('唯一免费官方站：map.xhja.cn')
+    .split('Official free site: deanchen.me/jiangshan-map')
+    .join('Official free site: map.xhja.cn')
+    .split('唯一免費官方站：deanchen.me/jiangshan-map')
+    .join('唯一免費官方站：map.xhja.cn');
+
+  if (html !== beforeGuard) {
+    console.log('反镜像守卫：横幅文案已指回本站');
+  }
+}
+
 if (html !== beforeHtml) fs.writeFileSync(idxPath, html);
 
 // ---------- 字体样式表 ----------

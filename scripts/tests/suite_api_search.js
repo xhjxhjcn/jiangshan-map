@@ -91,6 +91,45 @@ async function runApiSearchSuite(ctx) {
   const yearZeroNorm = ctrl.inspect({ year: 0, place: '长安' });
   assert.strictEqual(yearZeroNorm.year, 1, 'Year 0 must normalize to 1 CE');
 
+  // Public person spans must not expose chronology placeholders as known life dates.
+  const originalLocale = ctrl.locale;
+  try {
+    for (const locale of ['zh', 'zh-tw', 'en']) {
+      ctrl.locale = locale;
+      for (const [key, expected] of [
+        ['hanxin', [null, -196]],
+        ['simaqian', [-145, null]],
+        ['sunbin', [null, null]],
+        ['liubang', [-256, -195]],
+        ['qinshihuang', [-259, -210]],
+      ]) {
+        const profile = ctrl._resolvePersonProfile(key);
+        const storedSpan = JSON.stringify(profile.span);
+        const result = ctrl.inspect({ person: key }).person;
+        assert(result && result.events.length, `Missing person inspection for ${key}`);
+        assert.strictEqual(JSON.stringify(result.span), JSON.stringify(expected),
+          `${locale} inspect(${key}) must preserve known dates and return null for unknown endpoints`);
+        result.span[0] = 9999;
+        assert.strictEqual(JSON.stringify(profile.span), storedSpan,
+          'Changing public span results must not mutate stored chronology bounds');
+      }
+      const mixed = ctrl.inspect({ person: 'liubang,hanxin,simaqian' }).person;
+      assert.strictEqual(JSON.stringify(mixed.profiles.map((p) => p.span)),
+        JSON.stringify([[-256, -195], [null, -196], [-145, null]]),
+        'Multi-person inspection must apply the same endpoint semantics');
+      const monarch = ctrl.inspect({ person: '周威烈王' }).person;
+      assert(monarch && monarch.key.startsWith('adhoc_'));
+      assert.strictEqual(JSON.stringify(monarch.span), '[null,null]',
+        'Derived monarch event windows must not be exposed as birth/death dates');
+      assert.strictEqual(JSON.stringify(ctrl.inspect({ person: 'anshi' }).person.span), '[755,763]',
+        'Storyline date ranges must remain unchanged');
+      assert.strictEqual(JSON.stringify(ctrl.inspect({ person: 'yuxi' }).person.span), '[-283,936]',
+        'Relic provenance ranges must remain unchanged');
+    }
+  } finally {
+    ctrl.locale = originalLocale;
+  }
+
   // CUJ 9e: 100% Gazetteer & Alias Resolution Coverage
   for (let gIdx = 0; gIdx < loreData.PLACE_GAZETTEER.length; gIdx++) {
     const g = loreData.PLACE_GAZETTEER[gIdx];
@@ -1579,7 +1618,8 @@ async function runApiSearchSuite(ctx) {
       snapshots.s_zhanguo_b.prefectures.length === 14 &&
       snapshots.s_zhanguo_b2.prefectures.length === 15 &&
       snapshots.s_zhanguo_c.prefectures.length === 20 &&
-      snapshots.s_zhanguo_c2.prefectures.length === 22 &&
+      snapshots.s_zhanguo_c2.prefectures.length === 21 &&
+      snapshots.s_zhanguo_c3.prefectures.length === 22 &&
       snapshots.s_zhanguo_d.prefectures.length === 23 &&
       snapshots.s_zhanguo_e1.prefectures.length === 24 &&
       snapshots.s_zhanguo_e2.prefectures.length === 26 &&
@@ -1615,7 +1655,8 @@ async function runApiSearchSuite(ctx) {
       snapshots.s_zhanguo_c.prefectures.some((p) => p.title === '陇西郡') &&
       snapshots.s_zhanguo_c.prefectures.some((p) => p.title === '南阳郡') &&
       !snapshots.s_zhanguo_c.prefectures.some((p) => p.title === '太原郡') &&
-      snapshots.s_zhanguo_c2.prefectures.some((p) => p.title === '太原郡'),
+      !snapshots.s_zhanguo_c2.prefectures.some((p) => p.title === '太原郡') &&
+      snapshots.s_zhanguo_c3.prefectures.some((p) => p.title === '太原郡'),
     'Warring States commanderies (汉中郡 -312, 渔阳/上谷/代郡 -300, 河东郡 -286, 陇西/南阳郡 -272, 太原郡 -247) must appear strictly at their historical snapshots'
   );
   // Regression guard: State of Lu (鲁) survives until -250 BCE, annexed by Chu in -249 BCE, becomes Qin 薛郡 in -223 BCE
@@ -2305,15 +2346,15 @@ async function runApiSearchSuite(ctx) {
       openedArgs &&
         openedArgs.who === 'liubei' &&
         openedArgs.idx &&
-        openedArgs.idx.nearYear === 208 &&
+        openedArgs.idx.nearYear === undefined &&
         openedArgs.idx.returnMilestone &&
         openedArgs.idx.returnMilestone.dynastyKey === 'donghan' &&
         openedArgs.idx.returnMilestone.year === 208,
-      `Clicking liubei on donghan:208 must invoke _openPerson with nearYear=208 and returnMilestone, got ${JSON.stringify(openedArgs)}`
+      `Clicking liubei on donghan:208 must invoke _openPerson in overview mode (without nearYear) and returnMilestone, got ${JSON.stringify(openedArgs)}`
     );
     ctrl._openPerson = prevOpenPerson;
 
-    // Verify openPersonChronicle({ nearYear, returnMilestone }) lands on 208 stop and renders return pill
+    // Verify openPersonChronicle({ returnMilestone }) lands in overview (-1) so bio stays visible and renders return pill
     const m208Idx = dh.milestones.indexOf(m208);
     {
       const prevIdSub = ctrl._id;
@@ -2331,16 +2372,13 @@ async function runApiSearchSuite(ctx) {
       };
       assert(
         ctrl.openPersonChronicle('liubei', {
-          nearYear: 208,
           returnMilestone: { dynastyKey: 'donghan', year: 208, mIdx: m208Idx },
         }),
-        'openPersonChronicle must accept { nearYear, returnMilestone }'
+        'openPersonChronicle must accept { returnMilestone }'
       );
       assert(
-        ctrl.activePerson &&
-          ctrl.activePersonEventIdx >= 0 &&
-          Math.abs(ctrl.activePerson.events[ctrl.activePersonEventIdx].year - 208) <= 2,
-        `Expected liubei { nearYear: 208 } to land on 208 stop, got idx=${ctrl.activePersonEventIdx} year=${ctrl.activePerson && ctrl.activePerson.events[ctrl.activePersonEventIdx] && ctrl.activePerson.events[ctrl.activePersonEventIdx].year}`
+        ctrl.activePerson && ctrl.activePersonEventIdx === -1,
+        `Expected liubei { returnMilestone } to open in overview (-1), got idx=${ctrl.activePersonEventIdx}`
       );
       assert(
         mockSub.innerHTML.includes('id="act-return-milestone"') &&
@@ -2358,6 +2396,21 @@ async function runApiSearchSuite(ctx) {
           ctrl.activeMilestone.milestone === m208 &&
           !ctrl.milestoneBalloon.classList.contains('is-hidden'),
         `Clicking #act-return-milestone must restore visible donghan:208 milestone, got year=${ctrl.year}, activePerson=${Boolean(ctrl.activePerson)}`
+      );
+
+      // Explicit { nearYear, returnMilestone } still resolves to the closest stop when requested
+      assert(
+        ctrl.openPersonChronicle('liubei', {
+          nearYear: 208,
+          returnMilestone: { dynastyKey: 'donghan', year: 208, mIdx: m208Idx },
+        }),
+        'openPersonChronicle must still accept explicit { nearYear, returnMilestone }'
+      );
+      assert(
+        ctrl.activePerson &&
+          ctrl.activePersonEventIdx >= 0 &&
+          Math.abs(ctrl.activePerson.events[ctrl.activePersonEventIdx].year - 208) <= 2,
+        `Expected explicit liubei { nearYear: 208 } to land on 208 stop, got idx=${ctrl.activePersonEventIdx} year=${ctrl.activePerson && ctrl.activePerson.events[ctrl.activePersonEventIdx] && ctrl.activePerson.events[ctrl.activePersonEventIdx].year}`
       );
 
       // Direct openPersonChronicle without returnMilestone must not show stale return pill;

@@ -52,6 +52,57 @@ const checks = [
       return !t.includes('vercount') && !t.includes('cloudflareinsights');
     })(),
   ],
+  // ---- 2026-12-05 补：上游 #629 新增反镜像守卫 ----
+  // 守卫把「不在 OFFICIAL_HOSTS 里的域名」判定为第三方镜像，挂不可关闭的横幅。
+  // 上游白名单里只有 deanchen.me / localhost / file:，本站域名不在其中 ——
+  // 不处理的话，map.xhja.cn 自己会被挂上「这是镜像站，请去 deanchen.me」的横幅。
+  // 这里做**行为级**验证：真的把守卫脚本跑起来，断言本站被放行、镜像站才告警。
+  [
+    '反镜像守卫放行本站域名',
+    (() => {
+      const m = indexHtml.match(/<script id="atlas-wrapper-guard">([\s\S]*?)<\/script>/);
+      if (!m) return true; // 上游本版没有该脚本，不算丢失
+      const vm = require('vm');
+      const sandbox = {
+        window: {},
+        document: {
+          documentElement: { classList: { add() {}, remove() {} } },
+          addEventListener() {},
+          getElementById: () => null,
+          createElement: () => ({ classList: { add() {} }, style: {}, setAttribute() {}, appendChild() {} }),
+          body: null,
+        },
+        navigator: { userAgent: 'Mozilla/5.0 (iPhone) Safari/604.1' },
+        location: { hostname: 'map.xhja.cn', protocol: 'https:', search: '' },
+        URLSearchParams,
+      };
+      sandbox.window = sandbox;
+      sandbox.self = sandbox;
+      sandbox.top = sandbox;
+      vm.runInNewContext(m[1], sandbox, { filename: 'atlas-wrapper-guard' });
+      const g = sandbox.__ATLAS_WRAPPER_GUARD;
+      if (!g || typeof g.detectWrapperContext !== 'function') return false;
+      const base = {
+        ua: 'Mozilla/5.0 (iPhone) Safari/604.1',
+        referrer: '',
+        hostname: 'map.xhja.cn',
+        protocol: 'https:',
+        search: '',
+        inIframe: false,
+        sameOriginTop: true,
+        wxjsEnv: '',
+        miniProgramBridge: false,
+      };
+      const selfVerdict = g.detectWrapperContext(base);
+      const mirrorVerdict = g.detectWrapperContext({ ...base, hostname: 'some-mirror.example' });
+      return (
+        selfVerdict === null &&
+        mirrorVerdict &&
+        mirrorVerdict.kind === 'mirror' &&
+        g.OFFICIAL_ORIGIN === 'https://map.xhja.cn/'
+      );
+    })(),
+  ],
 ];
 
 let bad = 0;

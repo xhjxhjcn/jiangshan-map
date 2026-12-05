@@ -11,7 +11,7 @@ const TOPICS_ASSETS_DIR = path.join(TOPICS_DIR, 'assets');
 const DATA_TOPICS_DIR = path.join(ROOT, 'data', 'topics');
 const SOURCES_DIR = path.join(ROOT, 'data', 'sources');
 const BASE_URL = 'https://map.xhja.cn';
-const LASTMOD = '2026-12-01';
+const LASTMOD = '2026-12-05';
 const PERSON_MONOG_MIN_EVENTS = 5;
 
 function isStandalonePersonMonograph(p) {

@@ -71,7 +71,7 @@ done
 然后**按顺序**重跑定制脚本（全部幂等，可重复执行）：
 
 ```bash
-node scripts/customize.js              # 域名替换、字体自托管、去上游统计（跳过 workers/）
+node scripts/customize.js              # 域名替换、字体自托管、去上游统计（跳过 workers/、登记反镜像守卫白名单）
 node scripts/attribution.js            # 署名与星标文案
 node scripts/inject-stats.js           # 注入 xhja.cn 访客统计（load 后异步）
 node scripts/seo-patch.js              # 首页 title/keywords + 隐藏目录总览区块
@@ -84,7 +84,7 @@ node scripts/sync_version.js           # 重算缓存串（不能省！见第三
 验证（两个都必须过）：
 
 ```bash
-node scripts/verify-localization.js          # 28 项定制检查，必须 28/28
+node scripts/verify-localization.js          # 29 项定制检查，必须 29/29
 node scripts/validate_atlas.js --suite=core,trace,cartography,ui   # 全功能测试，必须全绿
 node scripts/build_seo_topics.js --check     # CI 同款：生成物与 sitemap/llms/index 一致
 ```
@@ -118,7 +118,7 @@ python3 <工作区>/_esa/aliyun.py poll  --routine map-xhja-cn --timeout 600  # 
 
 | 脚本 | 为什么必须有 |
 | --- | --- |
-| `customize.js` | 域名替换、字体自托管、去 Google Fonts/vercount/beacon/atlas_track。**2026-11-21 起用逐行删除字体 link**，不再依赖注释块结构（上游改过两次写法）。**2026-12-02 起整目录跳过 `workers/`**（见第五节） |
+| `customize.js` | 域名替换、字体自托管、去 Google Fonts/vercount/beacon/atlas_track。**2026-11-21 起用逐行删除字体 link**，不再依赖注释块结构（上游改过两次写法）。**2026-12-02 起整目录跳过 `workers/`**。**2026-12-05 起把 `map.xhja.cn` 登记进反镜像守卫的 `OFFICIAL_HOSTS`**——不加则本站会被判成第三方镜像站并挂不可关闭的「请去 deanchen.me」横幅 |
 | `attribution.js` | 星标按钮指向本仓库、「更多」菜单标注原作者 |
 | `inject-stats.js` | 访客统计是上游没有的，取上游版 index.html 后必丢。用 load 后异步注入，避开上游「不得有外部 defer script」的断言 |
 | `seo-patch.js` | 首页 title/keywords 与隐藏目录总览区块，同上 |
@@ -166,7 +166,7 @@ python3 <工作区>/_esa/aliyun.py poll  --routine map-xhja-cn --timeout 600  # 
 判断定制有没有丢：
 
 ```bash
-node scripts/verify-localization.js                     # 28 项，任一 LOST 都要回去查哪步没跑
+node scripts/verify-localization.js                     # 29 项，任一 LOST 都要回去查哪步没跑
 grep -rl "vercount\|cloudflareinsights" topics/*.html   # 应为空
 ```
 
@@ -201,10 +201,48 @@ git add data/atlas/
 `feedback.deanchen.me`）。`customize.js` 已整目录跳过它。
 
 2026-12-02 踩过：域名替换把 `workers/feedback/test.js` 里的
-`Referer: 'https://deanchen.me/jiangshan-map/?year=741'` 改成了本站地址，而 Worker 的
+`Referer: 'https://map.xhja.cn/?year=741'` 改成了本站地址，而 Worker 的
 允许来源清单里只有 `deanchen.me`，上游 12-01 新加的 CI 断言（期望 201）直接变 403 失败。
 
+### 域名白名单类代码（OFFICIAL_HOSTS / ALLOWED_ORIGINS / 官网地址）
+**先看本站域名在不在里面，再决定取哪边。**
+
+上游会写「只有 deanchen.me 才是官方站」这类守卫（2026-12-04 的 #629 反镜像守卫就是），
+白名单里不会有我们。照原样保留的结果是：本站被自己的页面判定为第三方镜像。
+
+处理：`customize.js` 把本站域名补进白名单，并把文案里的上游地址改回本站。
+检查：`verify-localization.js` 的「反镜像守卫放行本站域名」项（行为级，真的跑一遍守卫）。
+详见下节 2026-12-05 实证。
+
 ## 六、历次同步的实证
+
+### 2026-12-05（54 提交 / 511 文件 / +315,478 行）
+- 上游 54 提交，重点是两件事：
+  - **疆界限界大精校**：战国/秦汉/三国/西晋/东晋十六国/南北朝/隋/唐（含中晚唐藩镇）/
+    五代/北宋/南宋/元/明/清，几乎每一朝的政区与割据政权边界都重对过一遍（约 25 个 fix 提交）
+  - **人物志收尾**：batch 3/4a/4b 补齐全部 77 位专著人物 + 剩余 43 篇传记；
+    新增 14 位 Tier 1 人物；新增 3 条精选行程（杜甫、霍去病、徐霞客）
+- 其他：z=7 地形晕渲瓦片（139 块）、君主在位年表（王朝 + 割据政权侧栏）、
+  桌面端地图批注工具（画笔/标记/文字，懒加载）、清明上河图/传国玉玺/徐霞客入搜索、
+  6 条科技文化里程碑 + 6 处地标事件
+- 冲突 **只有 4 个**（index.html / js/quiz_poster.js / llms.txt / sitemap.xml）。
+  topics 这次是「上游删、我们新增」的形态，git 自动保留我们的文件，没产生冲突。
+- 合并后：`verify-localization.js` **29/29**、`validate_atlas.js` **五套件全绿**（108 秒）、
+  `build_seo_topics.js --check` 通过、上游 CI 的 audit 系列全过
+- **本次最大的坑：上游 #629 新增反镜像守卫，会把本站自己判成「第三方镜像站」**
+  - 守卫逻辑：不在 `OFFICIAL_HOSTS` 白名单里的域名 → 页面顶部挂**不可关闭**的横幅，
+    文案是「第三方部署或镜像站点 · 唯一免费官方站：deanchen.me/jiangshan-map」
+  - 白名单里只有 `deanchen.me` / `www.deanchen.me` / `localhost` / `127.0.0.1` / `file:`，
+    **没有 map.xhja.cn** → 照原样上线，每个访客都会被告知「你在镜像站上，请去 deanchen.me」
+  - 修法：`customize.js` 把 `map.xhja.cn` / `www.map.xhja.cn` 登记进 `OFFICIAL_HOSTS`，
+    并把横幅文案里的上游地址改回本站。上游的「小程序硬拦截 / 跨域 iframe 硬拦截 /
+    `?embed=1` 放行」逻辑全部原样保留
+  - 检查项：`verify-localization.js` 新增**行为级**断言——真的把守卫脚本 `vm.runInNewContext`
+    跑起来，断言 `detectWrapperContext({hostname:'map.xhja.cn'})` 返回 `null`、
+    镜像站返回 `{kind:'mirror'}`、且 `OFFICIAL_ORIGIN` 是本站。已做反向验证
+    （摘掉白名单后该项确实变 LOST）。
+  - ⚠ 这类「上游给自家域名设的守卫」以后还会出现，凡是看到 `OFFICIAL_HOSTS` /
+    `ALLOWED_ORIGINS` / 官网地址白名单，都要先确认本站域名在不在里面。
 
 ### 2026-12-02（147 提交 / 451 文件 / +110,634 行）
 - 上游 147 提交：49 feat、65 fix、11 data、7 perf，其余 chore/refactor/docs/style

@@ -897,6 +897,7 @@
     }
 
     _openChallenge(opts = {}) {
+      if (typeof this.closeAnnotateBar === 'function') this.closeAnnotateBar();
       if (this._isQuizLoaded() && this._isGenealogyLoaded()) {
         this.startChallenge(opts);
         return Promise.resolve(true);
@@ -1016,12 +1017,65 @@
       });
     }
 
+    _isAnnotateLoaded() {
+      return typeof this.openAnnotateBar === 'function';
+    }
+
+    _ensureAnnotate() {
+      if (this._isAnnotateLoaded()) return Promise.resolve(true);
+      if (!this._annotatePromise) {
+        this._annotatePromise = this._loadScriptOnce(
+          this._lazyAssetUrl('js/atlas_annotate.js', 'vAnnotate')
+        ).then(() => {
+          if (this._isAnnotateLoaded()) return true;
+          this._annotatePromise = null;
+          return false;
+        });
+      }
+      return this._annotatePromise;
+    }
+
+    _openAnnotate() {
+      if (this._isAnnotateLoaded()) {
+        this.openAnnotateBar();
+        return Promise.resolve(true);
+      }
+      return this._ensureAnnotate().then((ok) => {
+        if (ok && typeof this.openAnnotateBar === 'function') {
+          this.openAnnotateBar();
+          return true;
+        }
+        return false;
+      });
+    }
+
+    _syncAnnotateTriggerUi() {
+      const btn = this._id('act-annotate');
+      const lbl = this._id('lbl-annotate-btn');
+      const active = Boolean(this._annot && this._annot.open);
+      const isEn = this.locale === 'en';
+      if (btn) {
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.title = active
+          ? isEn
+            ? 'Annotation toolbar open · Click to close'
+            : this._zh('标注工具栏已展开 · 点击收起')
+          : isEn
+            ? 'Desktop Annotate · Brush, Markers & Text'
+            : this._zh('桌面标注 · 画笔、标记与文字');
+      }
+      if (lbl) {
+        lbl.textContent = isEn ? 'Annotate' : this._zh('标注');
+      }
+    }
+
     _openPerson(personOrQuery, initialIdx = -1) {
-      if (this._isPersonLoaded()) {
+      if (this._isPersonLoaded() && this._isApiLoaded()) {
         this._clearLazyRetryListener();
         return this.openPersonChronicle(personOrQuery, initialIdx);
       }
-      return this._ensurePerson().then((ok) => {
+      return Promise.all([this._ensurePerson(), this._ensureApi()]).then(([ok]) => {
         if (ok && this._isPersonLoaded()) {
           this._clearLazyRetryListener();
           return this.openPersonChronicle(personOrQuery, initialIdx);
@@ -1032,11 +1086,11 @@
     }
 
     _openJourney(journeyKey, stopIdx = -1) {
-      if (this._isPersonLoaded()) {
+      if (this._isPersonLoaded() && this._isApiLoaded()) {
         this._clearLazyRetryListener();
         return this.openJourneyAsPerson(journeyKey, stopIdx);
       }
-      return this._ensurePerson().then((ok) => {
+      return Promise.all([this._ensurePerson(), this._ensureApi()]).then(([ok]) => {
         if (ok && this._isPersonLoaded()) {
           this._clearLazyRetryListener();
           return this.openJourneyAsPerson(journeyKey, stopIdx);
@@ -1044,6 +1098,28 @@
         this._showLazyLoadFailure('person', () => this._openJourney(journeyKey, stopIdx));
         return false;
       });
+    }
+
+    _isApiLoaded() {
+      return (
+        typeof this.locate === 'function' &&
+        typeof this.resolvePlace === 'function' &&
+        typeof this.inspect === 'function'
+      );
+    }
+
+    _ensureApi() {
+      if (this._isApiLoaded()) return Promise.resolve(true);
+      if (!this._apiPromise) {
+        this._apiPromise = this._loadScriptOnce(
+          this._lazyAssetUrl('js/atlas_api.js', 'vApi')
+        ).then(() => {
+          if (this._isApiLoaded()) return true;
+          this._apiPromise = null;
+          return false;
+        });
+      }
+      return this._apiPromise;
     }
 
     _isGenealogyLoaded() {
@@ -1343,6 +1419,7 @@
       this.grpMilestones = this._id('grp-milestones');
       this.grpChallenge = this._id('grp-challenge');
       this.grpGenealogy = this._id('grp-genealogy');
+      this.grpAnnotations = this._id('grp-annotations');
       this.hoverTip = this._id('hover-tip');
       this.mapKey = this._id('map-key');
       this.milestoneBalloon = this._id('milestone-balloon');
@@ -2359,6 +2436,8 @@
       setMoreCopy('lbl-more-github', 'GitHub Repository', 'GitHub 开源仓库');
       setMoreCopy('sub-more-github', 'DeanChensj/jiangshan-map · ★ Star', 'DeanChensj/jiangshan-map · ★ Star');
       if (typeof this._updateFeedbackUi === 'function') this._updateFeedbackUi();
+      this._syncAnnotateTriggerUi();
+      if (typeof this._updateAnnotateUi === 'function') this._updateAnnotateUi();
       this._updateMusicUi();
       this._updateAutoplayUi();
       this._updatePlaySpeedUi();
@@ -4715,7 +4794,7 @@
         'xijin:311': 8,
         'dongjin:352': 9,
         'sui:589': 10,
-        'sui:618': 10,
+        'tang:618': 10,
         'tang:630': 11,
         'wudai:936': 12,
       };
@@ -4907,17 +4986,24 @@
 
     openMilestoneBalloon(dynasty, m, opts = {}) {
       const isAuto = Boolean(opts && opts.isAuto);
+      const nextSuspended = (opts && opts.suspendedGenealogy) || null;
       if (!isAuto && this.hoverTip) {
         this.hoverTip.classList.add('is-hidden');
         this.hoverTip.classList.remove('is-interactive');
       }
+      const genCardEl = this._id('genealogy-card');
       if (
         !isAuto &&
         typeof window !== 'undefined' &&
         window.innerWidth <= 900 &&
-        !this._id('genealogy-card').classList.contains('is-hidden')
+        genCardEl &&
+        genCardEl.classList &&
+        !genCardEl.classList.contains('is-hidden')
       ) {
         this.closeGenealogyCard();
+      }
+      if (!isAuto) {
+        this._suspendedGenealogy = nextSuspended;
       }
       const mIdx = (dynasty.milestones || []).indexOf(m);
       if (!isAuto && this.dismissedCalloutIds && mIdx >= 0) {
@@ -4992,7 +5078,7 @@
           if (this.dismissedCalloutIds && mIdx >= 0) {
             this.dismissedCalloutIds.add(`${dynasty.key}:${mIdx}`);
           }
-          this.closeMilestoneBalloon();
+          this.closeMilestoneBalloon({ userDismiss: true });
         });
       }
       this.milestoneBalloon.classList.remove('is-hidden', 'is-offscreen');
@@ -5119,7 +5205,6 @@
           const key = btn.dataset && btn.dataset.personKey;
           if (!key) return;
           this._openPerson(key, {
-            nearYear: m.year,
             returnMilestone: {
               dynastyKey: dynasty.key,
               year: m.year,
@@ -5342,7 +5427,9 @@
       this.milestoneBalloon.style.top = `${Math.round(top)}px`;
     }
 
-    closeMilestoneBalloon() {
+    closeMilestoneBalloon(opts = {}) {
+      const suspended = this._suspendedGenealogy || null;
+      this._suspendedGenealogy = null;
       this.activeMilestone = null;
       this.milestoneBalloon.classList.add('is-hidden');
       this.milestoneBalloon.classList.remove('is-offscreen');
@@ -5352,6 +5439,21 @@
         .querySelectorAll('.milestone-pin.is-active')
         .forEach((n) => n.classList.remove('is-active'));
       this._syncMobileChroniclePeek(null, null);
+      if (
+        opts &&
+        opts.userDismiss &&
+        suspended &&
+        !this.activePerson &&
+        !this.activeTrace &&
+        !this.challenge &&
+        typeof this._openGenealogy === 'function'
+      ) {
+        this._openGenealogy(suspended.lng, suspended.lat, suspended.label, {
+          returnPerson: suspended.returnPerson,
+          eventsOnly: suspended.eventsOnly,
+          restoreScrollTop: suspended.scrollTop,
+        });
+      }
     }
 
     _setPolityFocus(targetTitle) {
@@ -6026,7 +6128,8 @@
       }
 
       const stages = this._polityStages(desc);
-      const rulers = this._polityRulers(desc);
+      const polityMonarchs = this._getPolityMonarchs(desc);
+      const rulers = polityMonarchs.length ? '' : this._polityRulers(desc);
       const extra = this._id('polity-extra');
       if (extra) {
         let html = '';
@@ -6065,6 +6168,11 @@
         }
       }
       this._polityStagesCache = stages;
+      this._renderMonarchSection(polityMonarchs, {
+        scopeKey: `polity:${desc.key || desc.zh}`,
+        toYear: desc.to,
+        clampFn: (y) => Math.max(desc.from, Math.min(desc.to, y)),
+      });
 
       const ul = this._id('milestone-list');
       if (ul) {
@@ -6707,14 +6815,341 @@
         ul.appendChild(li);
       }
       this._updateMobileChronicleBtn(dynasty);
+      this._renderDynastyMonarchs(dynasty);
       this._highlightCurrentMilestone(dynasty);
       if (this.locale === 'zh-tw') this._applyZhHantDom(this._id('chronicle-pane'));
     }
 
+    _buildMonarchProfileMap() {
+      const loreData = (typeof window !== 'undefined' && window.ATLAS_LORE_DATA) || {};
+      const profiles = (loreData.PERSON_PROFILES || []).filter((p) => !p.isStory && !p.isRelic);
+      const map = new Map();
+      for (const p of profiles) {
+        if (p.zh && !map.has(p.zh)) map.set(p.zh, p.key);
+        if (Array.isArray(p.aliases)) {
+          for (const al of p.aliases) {
+            if (al && !map.has(al)) map.set(al, p.key);
+          }
+        }
+      }
+      return map;
+    }
+
+    _collectMonarchsFromSpans(spans, { matchFn, endBoundYear, stripFn, eraPrefixRe, minYear = -Infinity, maxYear = Infinity }) {
+      const loreData = (typeof window !== 'undefined' && window.ATLAS_LORE_DATA) || {};
+      const personalNames = loreData.MONARCH_PERSONAL_NAMES || {};
+      const profileByToken = this._buildMonarchProfileMap();
+      const runs = [];
+      for (let i = 0; i < spans.length; i++) {
+        const s = spans[i];
+        const [y, eraZh, , mzh, men] = s;
+        if (!matchFn(s) || y > maxYear) continue;
+        const raw = mzh || eraZh;
+        if (!raw) continue;
+        let run = runs.length ? runs[runs.length - 1] : null;
+        if (!run || run.raw !== raw || run.endSpanIdx !== i - 1) {
+          run = { raw, en: men || raw, from: y, startSpanIdx: i, endSpanIdx: i, eras: [] };
+          runs.push(run);
+        } else {
+          run.endSpanIdx = i;
+        }
+        if (eraPrefixRe && eraZh && eraZh !== raw) {
+          const cleanEra = eraZh.replace(eraPrefixRe, '');
+          if (cleanEra && !run.eras.includes(cleanEra)) run.eras.push(cleanEra);
+        }
+      }
+      const list = [];
+      for (const run of runs) {
+        const nextSpan = spans[run.endSpanIdx + 1];
+        let to = nextSpan ? Math.min(nextSpan[0] - 1, endBoundYear) : endBoundYear;
+        if (to === 0) to = -1;
+        if (to < run.from) to = run.from;
+        if (to < minYear || run.from > maxYear) continue;
+        const pname = personalNames[run.raw] || '';
+        const titleZh = stripFn ? stripFn(run.raw, pname) : run.raw;
+        let finalTitle = titleZh;
+        let displayPersonal = pname;
+        if (run.raw === '武周武则天') {
+          finalTitle = '武周';
+          displayPersonal = '武则天';
+        } else if (run.raw === '西汉孺子婴') {
+          finalTitle = '孺子';
+        } else if (pname && finalTitle.endsWith(pname) && finalTitle.length > pname.length) {
+          finalTitle = finalTitle.slice(0, finalTitle.length - pname.length);
+        }
+        const personKey = profileByToken.get(run.raw) || (pname ? profileByToken.get(pname) : null) || null;
+        list.push({
+          raw: run.raw,
+          titleZh: finalTitle,
+          personalName: displayPersonal,
+          en: run.en,
+          from: run.from,
+          to,
+          eras: run.eras,
+          personKey,
+        });
+      }
+      return list;
+    }
+
+    _getDynastyMonarchs(dynasty) {
+      if (!dynasty || !dynasty.key) return [];
+      const MATCHERS = {
+        qin: { match: (m, y) => /^秦/.test(m) && y >= -221, strip: /^秦/ },
+        xihan: { match: (m) => /^(?:汉高帝|西汉|新莽|汉更始帝)/.test(m), strip: /^(?:西汉|汉)/ },
+        donghan: { match: (m) => /^东汉/.test(m), strip: /^东汉/ },
+        sanguo: { match: (m) => /^魏/.test(m), strip: null },
+        xijin: { match: (m) => /^西晋/.test(m), strip: /^西晋/ },
+        dongjin: { match: (m) => /^东晋/.test(m), strip: /^东晋/ },
+        nanbei: { match: (m) => /^南朝/.test(m), strip: /^南朝/ },
+        sui: { match: (m) => /^隋/.test(m), strip: /^隋/ },
+        tang: { match: (m) => /^(?:唐|武周)/.test(m), strip: /^唐/ },
+        wudai: { match: (m) => /^后(?:梁|唐|晋|汉|周)/.test(m), strip: null },
+        beisong: { match: (m) => /^北宋/.test(m), strip: /^北宋/ },
+        nansong: { match: (m) => /^南宋/.test(m), strip: /^南宋/ },
+        yuan: { match: (m) => /^元/.test(m), strip: /^元/ },
+        ming: { match: (m) => /^明/.test(m), strip: /^明/ },
+        qing: { match: (m) => /^清/.test(m), strip: /^清/ },
+      };
+      const cfg = MATCHERS[dynasty.key];
+      if (!cfg) return [];
+      const spans = HistoricalAtlasController.CHINESE_ERA_SPANS || [];
+      const ERA_PREFIX_RE = /^(?:南朝宋|南朝齐|南朝梁|南朝陈|后梁|后唐|后晋|后汉|后周|西汉|东汉|新莽|西晋|东晋|北宋|南宋|武周|汉|秦|魏|隋|唐|元|明|清)/;
+      return this._collectMonarchsFromSpans(spans, {
+        matchFn: ([y, , , mzh]) => Boolean(mzh && cfg.match(mzh, y)),
+        endBoundYear: dynasty.toYear,
+        stripFn: cfg.strip ? (raw) => raw.replace(cfg.strip, '') : null,
+        eraPrefixRe: ERA_PREFIX_RE,
+      });
+    }
+
+    _getPolityMonarchs(desc) {
+      if (!desc || desc.from >= 1912) return [];
+      const titles = Array.isArray(desc.titles) ? desc.titles : [];
+      const track = (HistoricalAtlasController.REGIONAL_ERA_TRACKS || []).find(
+        (t) =>
+          (t.polities || []).some((p) => titles.includes(p)) &&
+          t.spans.length &&
+          t.spans[0][0] <= desc.to &&
+          t.until >= desc.from
+      );
+      let spans = null;
+      let matchFn = null;
+      if (track) {
+        spans = track.spans;
+        matchFn = ([y]) => y <= desc.to;
+      } else if (Array.isArray(desc.monarchPrefix) && desc.monarchPrefix.length) {
+        spans = HistoricalAtlasController.CHINESE_ERA_SPANS || [];
+        matchFn = ([y, , , mzh]) =>
+          y <= desc.to && desc.monarchPrefix.some((px) => String(mzh || '').startsWith(px));
+      }
+      if (!spans) return [];
+      const prefixes = [
+        track && track.regime,
+        desc.zh,
+        ...titles,
+        ...(desc.monarchPrefix || []),
+        '南朝宋', '南朝齐', '南朝梁', '南朝陈',
+        '后梁', '后唐', '后晋', '后汉', '后周',
+        '武周', '清', '元', '吴',
+      ]
+        .filter(Boolean)
+        .sort((a, b) => b.length - a.length);
+      const endBoundYear = track ? Math.min(track.until || desc.to, desc.to) : desc.to;
+      const list = this._collectMonarchsFromSpans(spans, {
+        matchFn,
+        endBoundYear,
+        minYear: desc.from,
+        maxYear: desc.to,
+        stripFn: (raw) => {
+          const px = prefixes.find((p) => raw.startsWith(p) && raw.length > p.length);
+          return px ? raw.slice(px.length) : raw;
+        },
+        eraPrefixRe: null,
+      });
+      if (list.length > 1) {
+        const suffix = (list[0].en.match(/ of [^→]+$/) || [])[0];
+        if (suffix && list.every((r) => r.en.endsWith(suffix))) {
+          for (const r of list) r.en = r.en.slice(0, -suffix.length);
+        }
+      }
+      return list;
+    }
+
+    _formatMonarchSpan(from, to) {
+      if (this.locale === 'en') {
+        if (from === to) return from < 0 ? `${Math.abs(from)} BCE` : `${from}`;
+        if (from < 0 && to < 0) return `${Math.abs(from)}–${Math.abs(to)} BCE`;
+        if (from < 0) return `${Math.abs(from)} BCE–${to}`;
+        return `${from}–${to}`;
+      }
+      const f = from < 0 ? `前${Math.abs(from)}` : `${from}`;
+      const t = to < 0 ? `前${Math.abs(to)}` : `${to}`;
+      return from === to ? f : `${f}–${t}`;
+    }
+
+    _renderDynastyMonarchs(dynasty) {
+      const list = !this.activePolity ? this._getDynastyMonarchs(dynasty) : [];
+      this._renderMonarchSection(list, {
+        scopeKey: dynasty ? `dynasty:${dynasty.key}` : '',
+        toYear: dynasty ? dynasty.toYear : null,
+        clampFn: (y) => this._clampYearToDynasty(dynasty, y),
+      });
+    }
+
+    _renderMonarchSection(list, { scopeKey = '', toYear = null, clampFn = (y) => y } = {}) {
+      const wrap = this._id('dynasty-monarchs');
+      const toggle = this._id('btn-monarchs-toggle');
+      const ul = this._id('dynasty-monarchs-list');
+      const labelEl = this._id('txt-monarchs-label');
+      const metaEl = this._id('txt-monarchs-meta');
+      if (!wrap || !toggle || !ul) return;
+      if (!list.length) {
+        this._monarchsScopeKey = scopeKey;
+        wrap.classList.add('is-hidden');
+        ul.innerHTML = '';
+        ul.classList.add('is-hidden');
+        toggle.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      const sameScope = scopeKey && this._monarchsScopeKey === scopeKey;
+      const keepOpen = sameScope && toggle.getAttribute('aria-expanded') === 'true';
+      this._monarchsScopeKey = scopeKey;
+      wrap.classList.remove('is-hidden');
+      const en = this.locale === 'en';
+      if (labelEl) labelEl.textContent = en ? 'Rulers & Reigns' : this._zh('历代帝王');
+      if (metaEl) metaEl.textContent = en ? `${list.length}` : `${list.length} ${this._zh('位')}`;
+      ul.classList.toggle('is-hidden', !keepOpen);
+      toggle.setAttribute('aria-expanded', keepOpen ? 'true' : 'false');
+      if (!toggle._monarchBound) {
+        toggle._monarchBound = true;
+        toggle.addEventListener('click', () => {
+          const open = ul.classList.toggle('is-hidden') === false;
+          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          if (open) {
+            const cur = ul.querySelector('li.is-current');
+            if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+          }
+        });
+      }
+      ul.innerHTML = '';
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i];
+        const li = document.createElement('li');
+        li.dataset.from = String(m.from);
+        li.dataset.to = String(m.to);
+        if (i === list.length - 1) li.dataset.last = '1';
+        li.tabIndex = 0;
+
+        const nameGroup = document.createElement('span');
+        nameGroup.className = 'monarch-name-group';
+        if (en) {
+          if (m.personKey) {
+            const a = document.createElement('a');
+            a.className = 'monarch-person-link';
+            a.href = `?person=${encodeURIComponent(m.personKey)}`;
+            a.textContent = m.en;
+            a.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (window.innerWidth <= 900 && this.mobileChronicleOpen) {
+                this.toggleMobileChronicle(false);
+              }
+              this._openPerson(m.personKey);
+            });
+            nameGroup.appendChild(a);
+          } else {
+            const sp = document.createElement('span');
+            sp.className = 'monarch-title';
+            sp.textContent = m.en;
+            nameGroup.appendChild(sp);
+          }
+        } else {
+          const tSpan = document.createElement('span');
+          tSpan.className = 'monarch-title';
+          tSpan.textContent = this._zh(m.titleZh);
+          nameGroup.appendChild(tSpan);
+          if (m.personalName) {
+            if (m.personKey) {
+              const a = document.createElement('a');
+              a.className = 'monarch-person-link';
+              a.href = `?person=${encodeURIComponent(m.personKey)}`;
+              a.textContent = this._zh(m.personalName);
+              a.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (window.innerWidth <= 900 && this.mobileChronicleOpen) {
+                  this.toggleMobileChronicle(false);
+                }
+                this._openPerson(m.personKey);
+              });
+              nameGroup.appendChild(a);
+            } else {
+              const pSpan = document.createElement('span');
+              pSpan.className = 'monarch-person';
+              pSpan.textContent = this._zh(m.personalName);
+              nameGroup.appendChild(pSpan);
+            }
+          }
+        }
+        const yrSpan = document.createElement('span');
+        yrSpan.className = 'monarch-span';
+        yrSpan.textContent = this._formatMonarchSpan(m.from, m.to);
+        li.appendChild(nameGroup);
+        li.appendChild(yrSpan);
+
+        const jumpFn = () => {
+          this.stopAutoplay();
+          if (window.innerWidth <= 900 && this.mobileChronicleOpen) {
+            this.toggleMobileChronicle(false);
+          }
+          const targetY = clampFn(m.from);
+          this._suppressChronicleAutoScroll = true;
+          try {
+            this.jumpToYear(targetY);
+          } finally {
+            this._suppressChronicleAutoScroll = false;
+          }
+        };
+        li.addEventListener('click', jumpFn);
+        li.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            jumpFn();
+          }
+        });
+        ul.appendChild(li);
+      }
+      this._syncDynastyMonarchHighlight(toYear);
+    }
+
+    _syncDynastyMonarchHighlight(toYearOrDynasty) {
+      const listEl = this._id('dynasty-monarchs-list');
+      if (!listEl || !listEl.children.length) return;
+      const y = this.year;
+      const dTo =
+        typeof toYearOrDynasty === 'number'
+          ? toYearOrDynasty
+          : toYearOrDynasty && typeof toYearOrDynasty.toYear === 'number'
+            ? toYearOrDynasty.toYear
+            : null;
+      Array.from(listEl.children).forEach((el) => {
+        const f = Number(el.dataset.from);
+        const t = Number(el.dataset.to);
+        const isLastBoundary = el.dataset.last === '1' && dTo !== null && y === dTo;
+        const active = Number.isFinite(f) && Number.isFinite(t) && ((y >= f && y <= t) || isLastBoundary);
+        el.classList.toggle('is-current', active);
+      });
+    }
+
     _highlightCurrentMilestone(dynasty) {
       if (this.activePolity) {
-        if (this._polityInRange(this.activePolity, this.year)) this._highlightPolityEvent();
-        else this.closePolity();
+        if (this._polityInRange(this.activePolity, this.year)) {
+          this._highlightPolityEvent();
+          this._syncDynastyMonarchHighlight(this.activePolity.to);
+        } else {
+          this.closePolity();
+        }
         return;
       }
       const listEl = this._id('milestone-list');
@@ -6722,6 +7157,7 @@
       const items = listEl.children;
       if (!items.length) return;
       const activeIdx = this._activeMilestoneIndex(dynasty);
+      this._syncDynastyMonarchHighlight(dynasty);
       const hlKey = `${dynasty ? dynasty.key : ''}:${activeIdx}`;
       if (this._lastHighlightedMilestoneKey === hlKey) return;
       this._lastHighlightedMilestoneKey = hlKey;
@@ -7515,6 +7951,7 @@
     }
 
     _clearQuickSearchInput() {
+      this._cancelSearchInputTimer();
       const searchInp = this._id('inp-map-search');
       if (searchInp) {
         if (searchInp.value) searchInp.value = '';
@@ -7869,6 +8306,20 @@
           ? 'Pause timeline autoplay (Space)'
           : '暂停时间轴播放（空格）'
         : this.uiStr('play_title', '自动播放 / 暂停（空格）');
+      const personPlayBtn = this._id('act-person-play');
+      if (personPlayBtn) {
+        const pPlaying = Boolean(this.personTimer);
+        const pLabel = pPlaying
+          ? this.locale === 'en'
+            ? 'Pause'
+            : this._zh('暂停')
+          : this.locale === 'en'
+            ? 'Autoplay'
+            : this._zh('自动播放');
+        personPlayBtn.classList.toggle('is-playing', pPlaying);
+        personPlayBtn.setAttribute('aria-pressed', String(pPlaying));
+        personPlayBtn.innerHTML = `${pPlaying ? SVG_ICONS.pause : SVG_ICONS.play}<span>${pLabel}</span>`;
+      }
     }
 
     startAutoplay() {
@@ -8765,7 +9216,7 @@
       // Scale static markers (milestones, journey waypoints, directional chevrons, challenge pins, genealogy overlays)
       this.svg
         .querySelectorAll(
-          '.milestone-pin, #grp-journey g[data-x], #grp-challenge g[data-x], #grp-genealogy g[data-x]'
+          '.milestone-pin, #grp-journey g[data-x], #grp-challenge g[data-x], #grp-genealogy g[data-x], #grp-annotations g[data-x]'
         )
         .forEach((node) => {
           if (this.activePerson && node.classList && node.classList.contains('journey-node')) {
@@ -10058,7 +10509,7 @@
     // Custom Route & AI-Native Public API methods are attached by js/atlas_api.js.
 
     resetCamera() {
-      this.clearCustomRoute();
+      if (typeof this.clearCustomRoute === 'function') this.clearCustomRoute();
       this._animateCameraTo(this._getDefaultCamera());
     }
 
@@ -10177,7 +10628,15 @@
       }
     }
 
+    _cancelSearchInputTimer() {
+      if (this._searchInputTimer) {
+        clearTimeout(this._searchInputTimer);
+        this._searchInputTimer = null;
+      }
+    }
+
     _closeQuickSearch() {
+      this._cancelSearchInputTimer();
       const searchInp = this._id('inp-map-search');
       const searchList = this._id('map-search-results');
       const searchBox = this._id('map-search-box');
@@ -10295,7 +10754,7 @@
         return true;
       }
       if (this.activeCustomRoute) {
-        this.clearCustomRoute();
+        if (typeof this.clearCustomRoute === 'function') this.clearCustomRoute();
         return true;
       }
       if (this.challenge) {
@@ -10307,7 +10766,7 @@
         this.milestoneBalloon &&
         !this.milestoneBalloon.classList.contains('is-hidden')
       ) {
-        this.closeMilestoneBalloon();
+        this.closeMilestoneBalloon({ userDismiss: true });
         return true;
       }
       if (this.activePolity) {
@@ -10322,8 +10781,7 @@
     }
 
     // ---------------- Event Listeners ----------------
-    _attachListeners() {
-      // Quick Search box
+    _attachQuickSearchListeners() {
       const searchInp = this._id('inp-map-search');
       const searchList = this._id('map-search-results');
       let activeSearchIdx = -1;
@@ -10331,11 +10789,14 @@
       let showcaseIdx = -1;
       let storyShowcaseIdx = -1;
       let isComposingSearch = false;
-      let searchInputTimer = null;
+      let renderedQuery = null;
+      this._searchInputTimer = null;
 
       const renderSearchDropdown = (opts = null) => {
+        this._cancelSearchInputTimer();
         if (!searchInp || !searchList) return;
         const q = searchInp.value.trim();
+        renderedQuery = q;
         this._syncSearchClearBtn();
         const kindLabel = {
           multi_person: this.locale === 'en' ? 'Intersect' : '交汇',
@@ -10396,6 +10857,7 @@
               setTimeout(() => {
                 samplePicked = false;
               }, 250);
+              this._cancelSearchInputTimer();
               searchList.classList.add('is-hidden');
               this._selectSearchResult(sampleItem);
               searchInp.blur();
@@ -10530,6 +10992,7 @@
             setTimeout(() => {
               itemPicked = false;
             }, 250);
+            this._cancelSearchInputTimer();
             searchList.classList.add('is-hidden');
             this._selectSearchResult(item);
             searchInp.blur();
@@ -10539,6 +11002,14 @@
           searchList.appendChild(li);
         });
         searchList.classList.remove('is-hidden');
+      };
+
+      const flushPendingSearch = () => {
+        if (!searchInp) return;
+        const q = searchInp.value.trim();
+        if (this._searchInputTimer || renderedQuery !== q) {
+          renderSearchDropdown();
+        }
       };
 
       if (searchInp && searchList) {
@@ -10570,7 +11041,7 @@
           clearSearchBtn.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            clearTimeout(searchInputTimer);
+            this._cancelSearchInputTimer();
             if (searchInp.value.trim()) {
               searchInp.value = '';
               renderSearchDropdown();
@@ -10592,18 +11063,21 @@
         });
         searchInp.addEventListener('compositionend', () => {
           isComposingSearch = false;
-          clearTimeout(searchInputTimer);
+          this._cancelSearchInputTimer();
           renderSearchDropdown();
         });
         searchInp.addEventListener('input', (e) => {
           this._syncSearchClearBtn();
           if (isComposingSearch || (e && e.isComposing)) return;
-          clearTimeout(searchInputTimer);
+          this._cancelSearchInputTimer();
           if (!searchInp.value.trim()) {
             renderSearchDropdown();
             return;
           }
-          searchInputTimer = setTimeout(renderSearchDropdown, 75);
+          this._searchInputTimer = setTimeout(() => {
+            this._searchInputTimer = null;
+            renderSearchDropdown();
+          }, 75);
         });
         searchInp.addEventListener('focus', () => {
           closeTopPopovers();
@@ -10629,7 +11103,9 @@
         });
         searchInp.addEventListener('keydown', (e) => {
           if (e.isComposing || e.keyCode === 229) return;
-          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && currentResults.length) {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            flushPendingSearch();
+            if (!currentResults.length) return;
             e.preventDefault();
             const step = e.key === 'ArrowDown' ? 1 : -1;
             activeSearchIdx = (activeSearchIdx + step + currentResults.length) % currentResults.length;
@@ -10642,7 +11118,9 @@
                 el.scrollIntoView({ block: 'nearest' });
               }
             });
-          } else if (e.key === 'Enter' && currentResults.length) {
+          } else if (e.key === 'Enter') {
+            flushPendingSearch();
+            if (!currentResults.length) return;
             e.preventDefault();
             const pick = currentResults[Math.max(0, activeSearchIdx)];
             if (pick) {
@@ -10660,6 +11138,10 @@
           }
         });
       }
+    }
+
+    _attachListeners() {
+      this._attachQuickSearchListeners();
 
       const chalBtn = this._id('act-challenge');
       if (chalBtn) {
@@ -10673,8 +11155,24 @@
             this.stopChallenge();
           } else {
             this.stopAutoplay();
-            this.clearCustomRoute();
+            if (typeof this.clearCustomRoute === 'function') this.clearCustomRoute();
             this._openChallenge();
+          }
+        });
+      }
+
+      const annotTriggerBtn = this._id('act-annotate');
+      if (annotTriggerBtn) {
+        annotTriggerBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._closeLayersPopover();
+          this._closeMorePopover();
+          this._closeLocalePopover();
+          this._closeQuickSearch();
+          if (this._annot && this._annot.open && typeof this.closeAnnotateBar === 'function') {
+            this.closeAnnotateBar();
+          } else {
+            this._openAnnotate();
           }
         });
       }
@@ -11081,10 +11579,17 @@
               return;
             }
             if (u.searchParams.has('place')) {
-              this.locate({
+              const locateOpts = {
                 year: u.searchParams.has('year') ? u.searchParams.get('year') : undefined,
                 place: u.searchParams.get('place') || '',
-              });
+              };
+              if (this._isApiLoaded()) {
+                this.locate(locateOpts);
+              } else {
+                this._ensureApi().then((ok) => {
+                  if (ok && this._isApiLoaded()) this.locate(locateOpts);
+                });
+              }
               return;
             }
             if (u.searchParams.has('year')) {
@@ -11188,6 +11693,9 @@
           const nextBtn = this._id('act-next-round');
           if (nextBtn) nextBtn.click();
         } else if (e.key === ' ' && !this.challenge) {
+          if (this._annot && this._annot.open && this._annotActiveTool && this._annotActiveTool !== 'pan') {
+            return;
+          }
           e.preventDefault();
           if (this.activePerson) {
             if (typeof this.togglePersonAutoplay === 'function') this.togglePersonAutoplay();
@@ -11210,7 +11718,7 @@
             e.target &&
             e.target.closest &&
             e.target.closest(
-              '#genealogy-card, #journey-card, #milestone-balloon, #map-search-results, #challenge-card'
+              '#genealogy-card, #journey-card, #milestone-balloon, #map-search-results, #challenge-card, #annotate-bar, #annotate-pin-editor, #annotate-marker-menu'
             )
           ) {
             return;
@@ -11254,6 +11762,9 @@
       };
 
       this.svg.addEventListener('pointerdown', (e) => {
+        if (typeof this._onAnnotPointerDown === 'function' && this._onAnnotPointerDown(e)) {
+          return;
+        }
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         this._cancelCameraAnimation();
         this._cancelPendingHover();
@@ -11320,6 +11831,9 @@
       });
 
       this.svg.addEventListener('pointermove', (e) => {
+        if (typeof this._onAnnotPointerMove === 'function' && this._onAnnotPointerMove(e)) {
+          return;
+        }
         if (this.activePointers.has(e.pointerId)) {
           this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         }
@@ -11642,6 +12156,9 @@
       };
 
       const endPointer = (e) => {
+        if (typeof this._onAnnotPointerUp === 'function' && this._onAnnotPointerUp(e)) {
+          return;
+        }
         clearLongPress();
         // Preserve the last move even when pointerup/cancel arrives before rAF.
         if (this._camRaf !== null) this._applyCamera();
@@ -11855,6 +12372,7 @@
       this.svg.addEventListener('pointercancel', endPointer);
       this.svg.addEventListener('dblclick', (e) => {
         if (this.challenge) return;
+        if (this._annotActiveTool && this._annotActiveTool !== 'pan') return;
         this._recordGestureClick();
         const [sx, sy] = this._clientToSvgPoint(e.clientX, e.clientY);
         const [lng, lat] = this.projector.toGeo(sx, sy);
@@ -11865,7 +12383,12 @@
       const frame = this._id('viewport-frame');
       frame.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'touch') return;
-        if (this.dragState || this.pinchState || this._camRaf != null || this._cameraSettleTimer != null) return;
+        if (this._annotActiveTool && this._annotActiveTool !== 'pan') {
+          this.hoverTip.classList.add('is-hidden');
+          this.hoverTip.classList.remove('is-interactive');
+          return;
+        }
+        if (this.dragState || this.pinchState || (this._annot && this._annot.dragging) || this._camRaf != null || this._cameraSettleTimer != null) return;
         this._clearHoveredPrefecture();
         this._pendingHoverEvent = {
           clientX: e.clientX,
@@ -11974,7 +12497,501 @@
       this.hoverTip.style.top = `${top}px`;
     }
 
-    // AI-Native Public API (resolvePlace / inspect / locate / _restoreFromQuery) methods are attached by js/atlas_api.js.
+    _parseYearList(year) {
+      if (year === undefined || year === null || year === '') return [];
+      const raw = Array.isArray(year) ? year.join(',') : String(year);
+      return raw
+        .split(/[,，、;\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => Number(s))
+        .filter((n) => !Number.isNaN(n))
+        .map((n) => {
+          const clamped = Math.max(this.minYear, Math.min(this.maxYear, Math.round(n)));
+          return clamped === 0 ? 1 : clamped;
+        });
+    }
+
+    // Indices of the prefectures that a ?hover= value names. Rules run from strictest to
+    // loosest and the first rule that matches anything decides, so an exact name always wins:
+    // the English name as displayed; the same name ignoring spacing and punctuation
+    // ("Jiangzhou" for "Jiang Zhou"); the name without its administrative suffix ("Yingtian
+    // Prefecture" or "Yingtian Pref." for "Yingtian Fu"); then the Chinese name without its
+    // suffix ("应天" for "应天府"). Toneless pinyin is ambiguous (绛州 and 江州 are both
+    // "Jiang Zhou" in 1102), so several indices can come back; the caller picks by location.
+    _matchPrefectureNames(query, zhTitles) {
+      const q = String(query || '').trim();
+      if (!q) return [];
+      const bare = (s) =>
+        String(s || '')
+          .toLowerCase()
+          .replace(/\s*[（(][^）)]*[）)]\s*$/, '')
+          .trim();
+      const compact = (s) => bare(s).replace(/['’‘`\-_.\s]+/g, '');
+      const stem = (s) =>
+        compact(
+          bare(s).replace(/\s+(?:prefecture|pref\.?|commandery|circuit|province|fu|zhou|jun)$/, '')
+        );
+      const zhStem = (s) => String(s || '').replace(/(?:州|府|郡|道|路)$/, '');
+      const en = zhTitles.map((zh) => (zh ? this._enDict(zh) : ''));
+      const qLower = q.toLowerCase();
+      const qCompact = compact(q);
+      const qStem = stem(q);
+      const qZhStem = zhStem(q);
+      const rules = [
+        (i) => en[i].toLowerCase() === qLower,
+        (i) => qCompact.length >= 2 && compact(en[i]) === qCompact,
+        (i) => qStem.length >= 2 && stem(en[i]) === qStem,
+        (i) => zhStem(zhTitles[i]) === qZhStem,
+      ];
+      for (const matches of rules) {
+        const hits = [];
+        zhTitles.forEach((zh, i) => {
+          if (zh && matches(i)) hits.push(i);
+        });
+        if (hits.length) return hits;
+      }
+      return [];
+    }
+
+    _restoreFromQuery(opts = null) {
+      const skipLinkedYearJump = Boolean(opts && opts.skipLinkedYearJump);
+      const q = new URLSearchParams(location.search);
+      if (
+        q.has('year') ||
+        q.has('place') ||
+        (q.has('lng') && q.has('lat')) ||
+        q.has('person') ||
+        q.has('event') ||
+        q.has('journey')
+      ) {
+        this.lastRenderedSnap = null;
+        if (this.grpGhostDiff) this.grpGhostDiff.innerHTML = '';
+      }
+      // Person/event/journey slugs are ASCII Pinyin keys resolved from lore_core.js;
+      // only place, hover, and quick-search queries need the English dictionary for Latin terms.
+      const enQueryBag = `${q.get('place') || ''} ${q.get('hover') || ''} ${q.get('q') || ''}`;
+      const needsEn = this.locale === 'en' || /[a-z]/i.test(enQueryBag);
+      const rawPlaceQ = q.get('place') || '';
+      const rawYearQ = q.get('year') || '';
+      const rawPersonQ = `${q.get('person') || ''},${q.get('event') || ''},${q.get('journey') || ''}`;
+      const isApiReady = this._isApiLoaded();
+      const hasUnresolvedCjkPlace =
+        isApiReady &&
+        /[\u4e00-\u9fff]/.test(rawPlaceQ) &&
+        (() => {
+          const toks = this._parsePlaceTokens(rawPlaceQ, q.has('year') ? rawYearQ : undefined);
+          return (
+            !toks.length ||
+            toks.some((t) => {
+              const r = this.resolvePlace(t.place, t.year);
+              return !r || (r.name !== t.place && r.modern !== t.place);
+            })
+          );
+        })();
+      const hasUnresolvedCjkYear =
+        /[\u4e00-\u9fff]/.test(rawYearQ) && !this._parseYearList(rawYearQ).length;
+      const hasUnresolvedCjkPerson =
+        /[\u4e00-\u9fff]/.test(rawPersonQ) &&
+        rawPersonQ
+          .split(/[,，]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .some((tok) => {
+            if (!/[\u4e00-\u9fff]/.test(tok)) return false;
+            const p = this._resolvePersonProfile(tok);
+            return !p || p.zh !== tok;
+          });
+      const needsHant =
+        this.locale === 'zh-tw' ||
+        /[\u4e00-\u9fff]/.test(`${q.get('hover') || ''} ${q.get('q') || ''}`) ||
+        hasUnresolvedCjkPlace ||
+        hasUnresolvedCjkYear ||
+        hasUnresolvedCjkPerson;
+      const linkedDynastyKeys = [];
+      const rawPersonParam = q.has('person') && !q.has('event') ? (q.get('person') || '').trim() : '';
+      const hasMultiPerson = /[,，]/.test(rawPersonParam);
+      if (
+        !q.has('q') &&
+        !q.has('polity') &&
+        !q.has('trace') &&
+        !hasMultiPerson &&
+        (!q.has('place') || q.has('year')) &&
+        Array.isArray(this.dynasties)
+      ) {
+        let canUseChunks = true;
+        if (q.has('year')) {
+          const yList = this._parseYearList(q.get('year') || '');
+          if (!yList.length) {
+            canUseChunks = false;
+          } else {
+            for (const y of yList) {
+              const d = this.dynasties[this._findDynastyIndex(y)];
+              if (d && d.key && !linkedDynastyKeys.includes(d.key)) {
+                linkedDynastyKeys.push(d.key);
+              }
+            }
+          }
+        }
+        const singlePersonOrEvent = q.has('event')
+          ? (q.get('event') || '').trim()
+          : rawPersonParam;
+        if (canUseChunks && singlePersonOrEvent) {
+          const prof = this._resolvePersonProfile(singlePersonOrEvent);
+          if (prof && prof.dynastyKey) {
+            if (!linkedDynastyKeys.includes(prof.dynastyKey)) {
+              linkedDynastyKeys.push(prof.dynastyKey);
+            }
+          } else {
+            canUseChunks = false;
+          }
+        }
+        if (!canUseChunks || linkedDynastyKeys.includes('prc')) {
+          linkedDynastyKeys.length = 0;
+        }
+      }
+      const afterFullSnapshots = (fn, delayMs = 0, extraOpts = null) => {
+        const run = () => setTimeout(fn, delayMs);
+        const tasks = [];
+        let snapshotsReady = null;
+        if (!this._fullSnapshotsLoaded && typeof window !== 'undefined') {
+          snapshotsReady =
+            linkedDynastyKeys.length > 0 && typeof this._ensureDynastySnapshots === 'function'
+              ? Promise.all(linkedDynastyKeys.map((dk) => this._ensureDynastySnapshots(dk)))
+              : this._ensureFullSnapshots();
+        }
+        if (snapshotsReady) tasks.push(snapshotsReady);
+        if (!this._isLoreDetailLoaded() && typeof window !== 'undefined') {
+          // A plain ?year= link shows nothing from the lore bundle: let the borders download first.
+          const bordersFirst =
+            snapshotsReady &&
+            this._deferredLoadsHeld &&
+            !['q', 'person', 'event', 'journey', 'trace', 'hover', 'place', 'lng', 'route'].some(
+              (k) => q.has(k)
+            );
+          tasks.push(bordersFirst ? snapshotsReady.then(() => this._ensureLoreDetail()) : this._ensureLoreDetail());
+        }
+        if (needsEn && typeof window !== 'undefined' && !this._hasEnDict()) {
+          tasks.push(this._ensureEnglishLocale());
+        }
+        if (needsHant && typeof window !== 'undefined' && !this._hasZhHant()) {
+          tasks.push(this._ensureZhHant());
+        }
+        if (
+          typeof window !== 'undefined' &&
+          typeof this._isPersonLoaded === 'function' &&
+          !this._isPersonLoaded() &&
+          (q.has('person') || q.has('event') || q.has('journey') || q.has('q'))
+        ) {
+          tasks.push(this._ensurePerson());
+        }
+        if (
+          typeof window !== 'undefined' &&
+          typeof this._isGenealogyLoaded === 'function' &&
+          !this._isGenealogyLoaded() &&
+          q.has('trace')
+        ) {
+          tasks.push(this._ensureGenealogy());
+        }
+        if (
+          extraOpts &&
+          extraOpts.ensureApi &&
+          typeof window !== 'undefined' &&
+          !this._isApiLoaded()
+        ) {
+          tasks.push(this._ensureApi());
+        }
+        if (!tasks.length) {
+          run();
+        } else {
+          Promise.all(tasks).then(run);
+        }
+      };
+      if (q.has('q')) {
+        const rawQ = (q.get('q') || '').trim();
+        if (rawQ) {
+          const inp = this._id('inp-map-search');
+          if (inp) inp.value = rawQ;
+          const pinyinReady = this._canMatchEventPinyin(this._eventPinyinQuery(rawQ))
+            ? this._ensureEventPinyin()
+            : Promise.resolve();
+          afterFullSnapshots(() => {
+            pinyinReady.then(() => {
+              if (inp && inp.value.trim() !== rawQ) return;
+              const hits = this._queryQuickSearch(rawQ);
+              if (hits && hits.length) this._selectSearchResult(hits[0]);
+            });
+          }, 80);
+        }
+      }
+      if (q.has('terrain')) {
+        const tv = q.get('terrain');
+        this.toggleTerrainMode(tv !== '0' && tv !== 'false');
+      }
+      if (q.has('place') || (q.has('lng') && q.has('lat'))) {
+        const runLocate = () =>
+          this.locate({
+            year: q.has('year') ? q.get('year') : undefined,
+            place: q.get('place') || '',
+            lng: q.has('lng') ? Number(q.get('lng')) : undefined,
+            lat: q.has('lat') ? Number(q.get('lat')) : undefined,
+            zoom: q.has('zoom') ? Number(q.get('zoom')) : undefined,
+          });
+        if (this._isApiLoaded()) {
+          runLocate();
+        } else {
+          this._ensureApi().then((ok) => {
+            if (ok && this._isApiLoaded()) runLocate();
+          });
+        }
+      } else {
+        if (q.has('route') && typeof window !== 'undefined' && !this._isApiLoaded()) {
+          this._ensureApi();
+        }
+        let traceParts = null;
+        if (q.has('trace')) {
+          const parts = (q.get('trace') || '').split(',').map(Number);
+          if (parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+            traceParts = parts;
+            this.activeTrace = [parts[0], parts[1]];
+          }
+        }
+        if (q.has('year')) {
+          const rawYr = q.get('year') || '';
+          const yList = this._parseYearList(rawYr);
+          if (yList.length) {
+            if (!skipLinkedYearJump || yList[0] !== this.year) {
+              this.jumpToYear(yList[0]);
+            }
+          } else if (/[\u4e00-\u9fff]/.test(rawYr) && !this._hasZhHant()) {
+            this._ensureZhHant().then(() => {
+              const retryList = this._parseYearList(rawYr);
+              if (retryList.length) this.jumpToYear(retryList[0]);
+            });
+          }
+        }
+        if (traceParts) {
+          afterFullSnapshots(() => {
+            this._openGenealogy(traceParts[0], traceParts[1]);
+          });
+        }
+        if (q.has('zoom') || q.has('center')) {
+          const z = Math.max(1, Math.min(8, Number(q.get('zoom')) || this.camera.zoom));
+          const w = 1000 / z;
+          const h = 700 / z;
+          let x = this.camera.x;
+          let y = this.camera.y;
+          if (q.has('center')) {
+            const [lng, lat] = q.get('center').split(',').map(Number);
+            if (!Number.isNaN(lng) && !Number.isNaN(lat)) {
+              const [tx, ty] = this.projector.toScreen(lng, lat);
+              x = tx - w * 0.5;
+              y = ty - h * 0.5;
+            }
+          }
+          this.camera = { x, y, w, h, zoom: z };
+          this._applyCamera();
+        }
+      }
+      const isHeadlessInspect =
+        typeof navigator !== 'undefined' &&
+        (/Headless/i.test(navigator.userAgent || '') || Boolean(navigator.webdriver));
+      if (
+        (this._isApiLoaded() || isHeadlessInspect) &&
+        (q.has('year') ||
+          q.has('place') ||
+          (q.has('lng') && q.has('lat')) ||
+          q.has('person') ||
+          q.has('event') ||
+          q.has('journey'))
+      ) {
+        afterFullSnapshots(
+          () => {
+            if (
+              typeof document === 'undefined' ||
+              !document.body ||
+              !document.createElement ||
+              typeof this.inspect !== 'function'
+            ) {
+              return;
+            }
+            let node = this._id('atlas-inspect-json');
+            if (!node) {
+              node = document.createElement('script');
+              node.id = 'atlas-inspect-json';
+              node.type = 'application/json';
+              document.body.appendChild(node);
+            }
+            node.textContent = JSON.stringify(
+              this.inspect({
+                year: q.has('year') ? q.get('year') : undefined,
+                place: q.get('place') || '',
+                lng: q.has('lng') ? Number(q.get('lng')) : undefined,
+                lat: q.has('lat') ? Number(q.get('lat')) : undefined,
+                zoom: q.has('zoom') ? Number(q.get('zoom')) : undefined,
+                person: q.get('person') || q.get('event') || q.get('journey') || undefined,
+                stop: q.has('stop') ? Number(q.get('stop')) : undefined,
+              })
+            );
+          },
+          40,
+          { ensureApi: true }
+        );
+      }
+      if (q.has('hover')) {
+        const targetPref = q.get('hover');
+        this.closeMilestoneBalloon();
+        afterFullSnapshots(
+          () => {
+            this.closeMilestoneBalloon();
+            if (this._deferredPrefectureSnap) {
+              const prefChk = this._id('chk-prefectures');
+              if (prefChk) prefChk.checked = true;
+              if (this.grpPrefectures && this.grpPrefectures.classList) {
+                this.grpPrefectures.classList.remove('is-hidden');
+              }
+              if (this.grpRegionLabels && this.grpRegionLabels.classList) {
+                this.grpRegionLabels.classList.remove('is-hidden');
+              }
+              this._materializeDeferredPrefectures();
+              this._rescaleSvgTypography();
+            }
+            let matches = Array.from(
+              this.grpPrefectures.querySelectorAll(
+                `.prefecture-shape[data-pref-title="${CSS.escape(targetPref)}"]`
+              )
+            );
+            if (!matches.length && targetPref) {
+              const shapes = Array.from(this.grpPrefectures.querySelectorAll('.prefecture-shape'));
+              matches = this._matchPrefectureNames(
+                targetPref,
+                shapes.map((node) => (node.dataset && node.dataset.prefTitle) || '')
+              ).map((i) => shapes[i]);
+            }
+            let el = matches[0] || null;
+            if (matches.length > 1) {
+              // Same name more than once in this year: take the one nearest the linked place.
+              const spot =
+                q.has('place') && typeof this.resolvePlace === 'function'
+                  ? this.resolvePlace((q.get('place') || '').split(/[,，]/)[0], this.year)
+                  : q.has('lng') && q.has('lat')
+                    ? { lng: Number(q.get('lng')), lat: Number(q.get('lat')) }
+                    : null;
+              if (spot && Number.isFinite(spot.lng) && Number.isFinite(spot.lat)) {
+                const [sx, sy] = this.projector.toScreen(spot.lng, spot.lat);
+                let bestDist = Infinity;
+                for (const node of matches) {
+                  const box = node.getBBox();
+                  const dist = Math.hypot(box.x + box.width / 2 - sx, box.y + box.height / 2 - sy);
+                  if (dist < bestDist) {
+                    bestDist = dist;
+                    el = node;
+                  }
+                }
+              }
+            }
+            if (el) {
+              this._setHoveredPrefecture(el);
+              const box = el.getBoundingClientRect();
+              const cx = box.left + box.width * 0.55;
+              const cy = box.top + box.height * 0.45;
+              const cur = this.dynasties[this.dynastyIdx];
+              const snapKey = this._resolveSnapKey(cur, this.year);
+              const snap = this.snapshots[snapKey] || {};
+              const mainPol =
+                (snap.polities || []).find((p) => p.role === 'main') || (snap.polities || [])[0];
+              let provName = '';
+              const stack = document.elementsFromPoint(cx, cy);
+              const polEl = stack.find(
+                (node) => node.dataset && node.dataset.polityTitle && node.dataset.polityRole !== 'neighbor'
+              );
+              const resolvedPolTitle = (polEl && polEl.dataset.polityTitle) || (mainPol && mainPol.title) || '';
+              const provEl = stack.find((node) => node.dataset && node.dataset.provTitle);
+              if (provEl) provName = provEl.dataset.provTitle;
+              const pName = this.trTerm(el.dataset.prefTitle);
+              const pCat = el.dataset.prefCategory;
+              const pEmigre = pCat === '侨州' || pCat === '侨郡';
+              const lines = [
+                `<b>${
+                  this.locale === 'en'
+                    ? pName + (pEmigre ? ' (Emigre)' : '')
+                    : pName + (pCat && !pName.endsWith(pCat) ? '（' + pCat + '）' : '')
+                }</b>`,
+              ];
+              if (resolvedPolTitle) {
+                lines.push(
+                  `<div class="tt-sub">${this.uiStr('belongs_to', '属 ')}${this.trTerm(resolvedPolTitle)}</div>`
+                );
+              }
+              if (provName) {
+                lines.push(
+                  `<div class="tt-sub">${this.uiStr('now_prov', '今：')}${this.trTerm(provName)}</div>`
+                );
+              }
+              this._showHoverTip({ clientX: cx, clientY: cy }, lines.join(''));
+            }
+          },
+          120,
+          { ensureApi: true }
+        );
+      }
+      if (q.has('quiz')) {
+        this._paneAutoCollapsed = true;
+        this.toggleChroniclePane(true);
+        setTimeout(() => this._openChallenge({ preferCurrentDynasty: q.has('year') }), 120);
+      }
+      if (q.has('person')) {
+        const rawP = (q.get('person') || '').trim();
+        const evIdx = q.has('stop') ? Number(q.get('stop')) : -1;
+        if (rawP) {
+          afterFullSnapshots(() => {
+            this._openPerson(rawP, Number.isNaN(evIdx) ? -1 : evIdx);
+          });
+        }
+      }
+      if (q.has('event')) {
+        const rawEv = (q.get('event') || '').trim();
+        const evIdx = q.has('stop') ? Number(q.get('stop')) : -1;
+        if (rawEv) {
+          afterFullSnapshots(() => {
+            this._openPerson(rawEv, Number.isNaN(evIdx) ? -1 : evIdx);
+          });
+        }
+      }
+      if (q.has('journey')) {
+        const jKey = (q.get('journey') || '').trim();
+        const stopIdx = q.has('stop') ? Number(q.get('stop')) : -1;
+        if (jKey) {
+          afterFullSnapshots(() => {
+            this._openJourney(jKey, Number.isNaN(stopIdx) ? -1 : stopIdx);
+          });
+        }
+      }
+      if (q.has('polity')) {
+        const pKey = (q.get('polity') || '').trim();
+        if (pKey) afterFullSnapshots(() => this.openPolityByKey(pKey));
+      }
+      if (q.has('layers')) {
+        setTimeout(() => {
+          const btn = this._id('act-layers-menu');
+          if (btn) btn.click();
+        }, 120);
+      }
+      if (q.has('mob_chron')) {
+        setTimeout(() => this.toggleMobileChronicle(true), 120);
+      }
+      if (q.has('mob_leg')) {
+        setTimeout(() => {
+          const btn = this.mapKey && this.mapKey.querySelector('.key-mobile-toggle');
+          if (btn) btn.click();
+        }, 120);
+      }
+      this._armUrlSync(
+        ['year', 'polity', 'person', 'event', 'journey', 'trace', 'place', 'lng', 'q'].some((k) => q.has(k))
+      );
+    }
+
+    // Custom route UI, resolvePlace, inspect, locate, and WebMCP registration are lazy-loaded via js/atlas_api.js.
   }
 
   HistoricalAtlasController._extendPrototype = function (mixin) {
@@ -12014,14 +13031,36 @@
     if (window.atlasApp) return;
     const app = new HistoricalAtlasController();
     window.atlasApp = app;
+    const callApi = (method, ...args) => {
+      if (app._isApiLoaded()) return app[method](...args);
+      return app._ensureApi().then((ok) => {
+        if (!ok || !app._isApiLoaded()) return null;
+        if (method === 'locate') return app.locate(...args);
+        const ready = [];
+        if (!app._fullSnapshotsLoaded) ready.push(app._ensureFullSnapshots());
+        if (!app._isLoreDetailLoaded()) ready.push(app._ensureLoreDetail());
+        if (method === 'inspect' && args[0] && args[0].person && !app._isPersonLoaded()) {
+          ready.push(app._ensurePerson());
+        }
+        return ready.length
+          ? Promise.all(ready).then(() => app[method](...args))
+          : app[method](...args);
+      });
+    };
     window.atlasAPI = {
-      locate: (opts) => app.locate(opts),
-      resolvePlace: (place, year) => app.resolvePlace(place, year),
-      inspect: (opts) => app.inspect(opts),
+      locate: (opts) => callApi('locate', opts),
+      resolvePlace: (place, year) => callApi('resolvePlace', place, year),
+      inspect: (opts) => callApi('inspect', opts),
       openPerson: (who, idx = -1) => app._openPerson(who, idx),
       search: (q) => app._queryQuickSearch(q),
     };
-    app._registerWebMcpTools();
+    if (typeof navigator !== 'undefined' && navigator.modelContext) {
+      app._ensureApi().then((ok) => {
+        if (ok && typeof app._registerWebMcpTools === 'function') {
+          app._registerWebMcpTools();
+        }
+      });
+    }
   };
   HistoricalAtlasController._bootOnce = bootAtlasApp;
   window.addEventListener('DOMContentLoaded', bootAtlasApp);

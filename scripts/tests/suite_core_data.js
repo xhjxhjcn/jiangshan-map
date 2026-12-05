@@ -46,10 +46,10 @@ async function runCoreDataSuite(ctx) {
       Array.isArray(loreData.PLACE_LANDMARK_EVENTS) &&
       loreData.PLACE_LANDMARK_EVENTS.length >= 60 &&
       Array.isArray(loreData.HISTORICAL_JOURNEYS) &&
-      loreData.HISTORICAL_JOURNEYS.length === 7 &&
+      loreData.HISTORICAL_JOURNEYS.length === 10 &&
       Array.isArray(loreData.STRATEGIC_PASSES) &&
       loreData.STRATEGIC_PASSES.length >= 18,
-    'ATLAS_LORE_DATA must provide era spans, landmark events, strategic passes, and 7 historical journeys'
+    'ATLAS_LORE_DATA must provide era spans, landmark events, strategic passes, and 10 historical journeys'
   );
   for (const p of loreData.STRATEGIC_PASSES) {
     assert(
@@ -805,7 +805,6 @@ async function runCoreDataSuite(ctx) {
     'stepCustomRoute',
     '_renderCustomRouteCard',
     '_parsePlaceList',
-    '_parseYearList',
     '_parsePlaceTokens',
     'resolvePlace',
     '_resolvePlaceUncached',
@@ -814,7 +813,6 @@ async function runCoreDataSuite(ctx) {
     '_renderCustomRoute',
     'inspect',
     'locate',
-    '_restoreFromQuery',
     '_registerWebMcpTools',
   ];
   const QUIZ_METHODS = [
@@ -868,6 +866,16 @@ async function runCoreDataSuite(ctx) {
     '_submitFeedbackForm',
     'openFeedbackModal',
     '_closeFeedbackModal',
+  ];
+  const ANNOTATE_METHODS = [
+    'openAnnotateBar',
+    'closeAnnotateBar',
+    'setAnnotateTool',
+    'undoAnnotation',
+    'clearAnnotations',
+    '_onAnnotPointerDown',
+    '_onAnnotPointerMove',
+    '_onAnnotPointerUp',
   ];
   for (const personMethod of PERSON_METHODS) {
     const desc = Object.getOwnPropertyDescriptor(ControllerClass.prototype, personMethod);
@@ -925,6 +933,13 @@ async function runCoreDataSuite(ctx) {
       `atlas_feedback.js must attach ${fbMethod} as a non-enumerable method on HistoricalAtlasController.prototype`
     );
   }
+  for (const annotMethod of ANNOTATE_METHODS) {
+    const desc = Object.getOwnPropertyDescriptor(ControllerClass.prototype, annotMethod);
+    assert(
+      desc && typeof desc.value === 'function' && desc.enumerable === false,
+      `atlas_annotate.js must attach ${annotMethod} as a non-enumerable method on HistoricalAtlasController.prototype`
+    );
+  }
   {
     // Verify clean separation: app.js alone must not define any trace, search, api, quiz, or narrator mixin methods.
     const appOnlySandbox = { console, addEventListener: () => {} };
@@ -940,11 +955,25 @@ async function runCoreDataSuite(ctx) {
       ...QUIZ_METHODS,
       ...NARRATOR_METHODS,
       ...FEEDBACK_METHODS,
+      ...ANNOTATE_METHODS,
     ]) {
       assert.strictEqual(
         Object.prototype.hasOwnProperty.call(BaseClass.prototype, m),
         false,
         `Method ${m} must live in its dedicated mixin module, not in js/app.js`
+      );
+    }
+    for (const coreApiBootMethod of [
+      '_parseYearList',
+      '_matchPrefectureNames',
+      '_restoreFromQuery',
+      '_isApiLoaded',
+      '_ensureApi',
+    ]) {
+      assert.strictEqual(
+        typeof BaseClass.prototype[coreApiBootMethod],
+        'function',
+        `Method ${coreApiBootMethod} must live in js/app.js for fast deep-link boot without atlas_api.js`
       );
     }
 
@@ -1100,6 +1129,7 @@ async function runCoreDataSuite(ctx) {
                 vQuizPoster: '00112233',
                 vNarrator: 'ddeeff00',
                 vFeedback: '1122aabb',
+                vAnnotate: '3344ccdd',
               },
             }
           : null,
@@ -1143,6 +1173,11 @@ async function runCoreDataSuite(ctx) {
       ctrl._lazyAssetUrl('js/atlas_feedback.js', 'vFeedback'),
       'js/atlas_feedback.js?v=1122aabb',
       '_lazyAssetUrl must read data-v-feedback from #atlas-app-script'
+    );
+    assert.strictEqual(
+      ctrl._lazyAssetUrl('js/atlas_annotate.js', 'vAnnotate'),
+      'js/atlas_annotate.js?v=3344ccdd',
+      '_lazyAssetUrl must read data-v-annotate from #atlas-app-script'
     );
     assert.strictEqual(ctrl._hasZhHant(), true, '_hasZhHant must detect loaded ZH_HANT_CONV');
     assert.strictEqual(ctrl._isQuizLoaded(), true, '_isQuizLoaded must detect installed AtlasQuizMixin');

@@ -272,9 +272,9 @@ async function runCartographyUiSuite(ctx) {
       ['s_dongjin_c', '前秦'],
       ['s_dongjin_385', '后凉'],
       ['s_dongjin_d0', '后凉'],
-      ['s_dongjin_397', '北凉'],
-      ['s_dongjin_d1', '北凉'],
-      ['s_dongjin_399', '北凉'],
+      ['s_dongjin_397', '后凉'],
+      ['s_dongjin_d1', '后凉'],
+      ['s_dongjin_399', '后凉'],
       ['s_dongjin_404', '北凉'],
       ['s_dongjin_d', '北凉'],
       ['s_dongjin_410', '北凉'],
@@ -497,7 +497,8 @@ async function runCartographyUiSuite(ctx) {
       }
       // 2) Post-215 CE Hetao & Alashan contraction (Jian'an 20): Jiuyuan/Wuyuan ([108.27, 41.10]), Shengle ([111.82, 40.48]), Alashan ([105.60, 39.50]), & Gobi north of Yinshan ([108.50, 42.00]) in Xianbei; Zhongwei ([105.19, 37.51]) & Xinzhou ([112.73, 38.42]) kept
       for (const [sk, coreTitle] of [
-        ['s_donghan_e', '曹操'],
+        ['s_donghan_e2', '曹操'],
+        ['s_donghan_f', '曹操'],
         ['s_sanguo', '魏'],
         ['s_xijin_a', '晋'],
       ]) {
@@ -514,6 +515,11 @@ async function runCartographyUiSuite(ctx) {
           `${sk}: Wuyuan, Shengle, Alashan, & Yinshan-north must belong to 鲜卑 after 215 CE while Zhongwei & Xinzhou remain in ${coreTitle}`
         );
       }
+      assert(
+        snapshots.s_donghan_e.polities.some((p) => p.title === '南匈奴（内附）') &&
+          !snapshots.s_donghan_e2.polities.some((p) => p.title === '南匈奴（内附）'),
+        's_donghan_e (214 CE) must retain 南匈奴（内附） while s_donghan_e2 (215-218 CE) removes it'
+      );
       // 3) 306-311 CE (s_xijin_a2): Ye in 汉赵, Luoyang/Jinyang in 晋; 311-316 CE (s_xijin_b): Luoyang in 汉赵 while Chang'an (313-316 capital) stays in 晋; 350 CE (s_dongjin_350): Chang'an in 前秦, Ye in 冉魏
       assert(
         hasPolAt('s_xijin_a2', '汉赵', 114.39, 36.1) &&
@@ -715,7 +721,7 @@ async function runCartographyUiSuite(ctx) {
       }
       // De-provincialize modern Gansu Mazongshan ([96.80, 41.80]) & modern Minqin-Tengger spike ([103.90, 39.30]) across Han–Five Dynasties + Ming
       const deProvCoreSet = new Set([
-        '汉（郡国并行）', '汉', '新（王莽）', '隗嚣 · 窦融', '东汉', '马腾', '马腾 · 韩遂', '曹操',
+        '汉', '新（王莽）', '隗嚣 · 窦融', '东汉', '马腾', '马腾 · 韩遂', '曹操',
         '魏', '晋', '汉赵', '前赵', '后赵', '前凉', '前秦', '后凉', '西凉', '北凉',
         '北魏', '西魏', '北周', '隋', '凉（李轨）', '唐', '武周', '吐蕃', '归义军（张议潮）',
         '沙州归义军', '甘州回鹘', '凉州（六谷部）', '明', '哈密卫（关西七卫）', '大顺（李自成）',
@@ -914,13 +920,13 @@ async function runCartographyUiSuite(ctx) {
       assert(findSt(suiDyn, w), `sui: must include late Sui warlord center ${w}`);
     }
 
-    // Sui 6 phase-change milestones (581, 587, 589, 609, 617, 618)
-    const expectedSuiMapChanges = [581, 587, 589, 609, 617, 618];
+    // Sui 5 phase-change milestones (581, 587, 589, 609, 617; 618 merged into tang:618)
+    const expectedSuiMapChanges = [581, 587, 589, 609, 617];
     const actualSuiMapChanges = (suiDyn.milestones || []).filter((m) => ctrl._isPhaseChangeYear(suiDyn, m.year)).map((m) => m.year);
     assert.strictEqual(
       JSON.stringify(actualSuiMapChanges),
       JSON.stringify(expectedSuiMapChanges),
-      'sui: 6 map change milestone years must match'
+      'sui: 5 map change milestone years must match'
     );
 
     // Tang capitals & periods
@@ -962,13 +968,13 @@ async function runCartographyUiSuite(ctx) {
       assert(findSt(tangDyn, w), `tang: must include warlord settlement ${w}`);
     }
 
-    // Tang 32 phase-change milestones derived from phases
-    const expectedTangMapChanges = [618, 621, 624, 630, 635, 640, 648, 657, 663, 668, 670, 676, 679, 686, 690, 692, 698, 702, 705, 713, 726, 738, 755, 757, 763, 764, 790, 840, 848, 881, 885, 907];
+    // Tang 31 phase-change milestones derived from phases (907 merged into wudai:907)
+    const expectedTangMapChanges = [618, 621, 624, 630, 635, 640, 648, 657, 663, 668, 670, 676, 679, 686, 690, 692, 698, 702, 705, 713, 726, 738, 755, 757, 763, 764, 790, 840, 848, 881, 885];
     const actualTangMapChanges = (tangDyn.milestones || []).filter((m) => ctrl._isPhaseChangeYear(tangDyn, m.year)).map((m) => m.year);
     assert.strictEqual(
       JSON.stringify(actualTangMapChanges),
       JSON.stringify(expectedTangMapChanges),
-      'tang: 32 map change milestone years must match'
+      'tang: 31 map change milestone years must match'
     );
 
     // Spatial checks: s_sui_d and s_tang_0 warlords
@@ -1565,7 +1571,7 @@ async function runCartographyUiSuite(ctx) {
       ['nansong', 1275, '马可·波罗', '元世祖·至元十二年'],
       ['sanguo', 230, '夷洲', '吴大帝·黄龙二年'],
       ['sanguo', 279, '王濬楼船', '西晋武帝·咸宁五年'],
-      ['sanguo', 280, '西晋灭吴', '西晋武帝·太康元年'],
+      ['xijin', 280, '西晋灭吴', '西晋武帝·太康元年'],
       ['nanbei', 529, '陈庆之', '南朝梁武帝·中大通元年'],
       ['beisong', 986, '雍熙北伐', '北宋太宗·雍熙三年'],
       ['beisong', 1123, '燕山府路', '北宋徽宗·宣和五年'],
@@ -2979,11 +2985,11 @@ async function runCartographyUiSuite(ctx) {
 
     // 3. 西汉初 (s_xihan_a -202..-175 BCE; s_xihan_a2 -174..-128 BCE) & 汉武帝北伐南征: 河南地 (朔方) in 匈奴 until -127 BCE; 河西前174归匈奴
     assert(
-      hasPt('s_xihan_a', '汉（郡国并行）', 110.261, 37.501) &&
-        hasPt('s_xihan_a', '汉（郡国并行）', 111.19, 40.27) &&
-        hasPt('s_xihan_a', '汉（郡国并行）', 103.861, 35.381) &&
+      hasPt('s_xihan_a', '汉', 110.261, 37.501) &&
+        hasPt('s_xihan_a', '汉', 111.19, 40.27) &&
+        hasPt('s_xihan_a', '汉', 103.861, 35.381) &&
         hasPt('s_xihan_a', '匈奴', 107.401, 40.751) &&
-        hasPt('s_xihan_a2', '汉（郡国并行）', 108.941, 34.341) &&
+        hasPt('s_xihan_a2', '汉', 108.941, 34.341) &&
         hasPt('s_xihan_a2', '匈奴', 107.401, 40.751) &&
         hasPt('s_xihan_a2', '匈奴', 102.641, 37.931) &&
         hasPt('s_xihan_a2', '匈奴', 94.661, 40.141) &&
@@ -3015,8 +3021,8 @@ async function runCartographyUiSuite(ctx) {
         hasPt('s_qin_c', '楚（张楚 · 怀王）', 115.5, 27.5) &&
         hasPt('s_qin_d', '楚（怀王 · 项羽）', 115.5, 27.5) &&
         hasPt('s_qin_chuhan', '西楚（项羽）', 115.5, 27.5) &&
-        hasPt('s_xihan_a', '汉（郡国并行）', 115.0, 25.8) &&
-        hasPt('s_xihan_a2', '汉（郡国并行）', 115.0, 25.8) &&
+        hasPt('s_xihan_a', '汉', 115.0, 25.8) &&
+        hasPt('s_xihan_a2', '汉', 115.0, 25.8) &&
         hasPt('s_xihan_b1', '汉', 115.0, 25.8) &&
         hasPt('s_xihan_b2', '汉', 115.0, 25.8) &&
         hasPt('s_xihan_b3a', '汉', 115.0, 25.8),
@@ -3908,10 +3914,10 @@ async function runCartographyUiSuite(ctx) {
     }
     assert(
       hasPolPt('s_zhanguo_a', '魏', 110.44, 35.48) &&
-        hasPolPt('s_zhanguo_a', '韩', 110.92, 34.63) &&
+        hasPolPt('s_zhanguo_a', '秦', 110.92, 34.63) &&
         hasPolPt('s_zhanguo_a2', '秦', 110.44, 35.48) &&
         hasPolPt('s_zhanguo_a2', '秦', 110.92, 34.63),
-      'Shaoliang (Hexi Commandery) must belong to 魏 in s_zhanguo_a (-403..-331 BCE) and transfer with Hangu Pass to 秦 in s_zhanguo_a2 (-330 BCE)'
+      'Shaoliang (Hexi Commandery) must belong to 魏 in s_zhanguo_a (-403..-331 BCE) and transfer to 秦 in s_zhanguo_a2 (-330 BCE), while Hangu Pass ([110.92, 34.63]) is held by 秦 as its eastern gate from s_zhanguo_a onward'
     );
     for (const sk of ['s_zhanguo_a', 's_zhanguo_a2', 's_zhanguo_b0', 's_zhanguo_b1', 's_zhanguo_b']) {
       assert(
@@ -3939,16 +3945,30 @@ async function runCartographyUiSuite(ctx) {
         !hasPolPt('s_zhanguo_e4', '秦', 114.881, 33.781),
       's_zhanguo_e4 (-225 BCE fall of Wei) must transfer Daliang & Shangqiu to 秦 while keeping Chenying & Pengcheng in 楚'
     );
-    for (const sk of ['s_zhanguo_a', 's_zhanguo_a2', 's_zhanguo_b0']) {
-      assert(hasPolPt(sk, '越', 119.98, 35.65), `${sk} must include Langya ([119.98, 35.65]) inside 越`);
+    assert(hasPolPt('s_zhanguo_a', '越', 119.98, 35.65), 's_zhanguo_a must include Langya ([119.98, 35.65]) inside 越');
+    for (const sk of [
+      's_zhanguo_a2',
+      's_zhanguo_b0',
+      's_zhanguo_b1',
+      's_zhanguo_b',
+      's_zhanguo_b2',
+      's_zhanguo_c',
+      's_zhanguo_c2',
+      's_zhanguo_c3',
+      's_zhanguo_d',
+      's_zhanguo_e1',
+      's_zhanguo_e2',
+      's_zhanguo_e3',
+      's_zhanguo_e4',
+      's_zhanguo_e5',
+      's_zhanguo_e6',
+    ]) {
+      assert(
+        hasPolPt(sk, '齐', 119.98, 35.65) && !hasPolPt(sk, '楚', 119.98, 35.65),
+        `${sk} (-330..-222 BCE) must place Langya ([119.98, 35.65]) inside 齐 rather than 楚`
+      );
     }
-    for (const sk of ['s_zhanguo_b1', 's_zhanguo_b', 's_zhanguo_b2', 's_zhanguo_c', 's_zhanguo_c2', 's_zhanguo_d', 's_zhanguo_e1', 's_zhanguo_e2', 's_zhanguo_e3', 's_zhanguo_e4']) {
-      assert(hasPolPt(sk, '楚', 119.98, 35.65), `${sk} must include Langya ([119.98, 35.65]) inside 楚`);
-    }
-    for (const sk of ['s_zhanguo_e5', 's_zhanguo_e6']) {
-      assert(hasPolPt(sk, '秦', 119.98, 35.65), `${sk} must include Langya ([119.98, 35.65]) inside 秦`);
-    }
-    for (const sk of ['s_zhanguo_b', 's_zhanguo_b2', 's_zhanguo_c', 's_zhanguo_c2', 's_zhanguo_d', 's_zhanguo_e1']) {
+    for (const sk of ['s_zhanguo_b', 's_zhanguo_b2', 's_zhanguo_c', 's_zhanguo_c2', 's_zhanguo_c3', 's_zhanguo_d', 's_zhanguo_e1']) {
       assert(
         hasPolPt(sk, '赵', 111.201, 40.251) && hasPolPt(sk, '赵', 114.551, 40.151),
         `${sk} (-300..-229 BCE) must include both Yunzhong and Dai inside 赵`
@@ -3956,10 +3976,10 @@ async function runCartographyUiSuite(ctx) {
     }
     for (const sk of ['s_zhanguo_e2', 's_zhanguo_e3', 's_zhanguo_e4', 's_zhanguo_e5']) {
       assert(
-        hasPolPt(sk, '秦', 111.201, 40.251) &&
+        hasPolPt(sk, '代', 111.201, 40.251) &&
           hasPolPt(sk, '代', 114.551, 40.151) &&
-          !hasPolPt(sk, '代', 111.201, 40.251),
-        `${sk} (-228..-223 BCE) must place Yunzhong in 秦 and Dai ([114.551, 40.151]) in 代`
+          !hasPolPt(sk, '秦', 111.201, 40.251),
+        `${sk} (-228..-223 BCE) must keep both Yunzhong and Dai ([114.551, 40.151]) in 代 along the Yinshan corridor`
       );
     }
     assert(
@@ -3971,10 +3991,11 @@ async function runCartographyUiSuite(ctx) {
     );
     assert(
       hasPolPt('s_zhanguo_e6', '秦', 116.78, 32.58) &&
+        hasPolPt('s_zhanguo_e6', '秦', 111.201, 40.251) &&
         hasPolPt('s_zhanguo_e6', '秦', 114.551, 40.151) &&
         hasPolPt('s_zhanguo_e6', '秦', 123.17, 41.27) &&
         !snapshots.s_zhanguo_e6.polities.some((p) => ['楚', '代', '燕'].includes(p.title)),
-      's_zhanguo_e6 (-222 BCE fall of Yan & Dai) must absorb 燕 and 代 into 秦'
+      's_zhanguo_e6 (-222 BCE fall of Yan & Dai) must absorb 燕 and 代 (including Yunzhong) into 秦'
     );
     for (const sk of ['s_qin_a', 's_qin_b', 's_qin', 's_xihan_a', 's_xihan_a2', 's_xihan_b1', 's_xihan_b2', 's_xihan_b3a', 's_xihan_b3b', 's_xihan_b3', 's_xihan_b', 's_xihan_c', 's_xihan_d']) {
       const mainPol = snapshots[sk].polities[0];
