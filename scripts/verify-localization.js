@@ -12,6 +12,26 @@ const robots = read('robots.txt');
 const sitemap = read('sitemap.xml');
 const llms = read('llms.txt');
 
+// head 里出现「非标签、非注释」的行 = 会直接显示在页面上方的裸文本。
+// 做法：取 <head>…</head>，去掉 <script>/<style>/<注释> 后，剩下的行若既不以 < 开头
+// 也不是空行，就是裸文本（HTML 注释块内部的正文行会被上面的注释清理一并去掉）。
+function headHasNoBareText(html) {
+  const a = html.indexOf('<head>');
+  const b = html.indexOf('</head>');
+  if (a < 0 || b < 0) return false;
+  let head = html.slice(a + '<head>'.length, b);
+  head = head
+    .replace(/<script[\s\S]*?<\/script>/g, '')
+    .replace(/<style[\s\S]*?<\/style>/g, '')
+    .replace(/<!--[\s\S]*?-->/g, ''); // 整块去掉完整注释（含多行）
+  const bare = head
+    .split('\n')
+    .map((s) => s.trim())
+    .filter((s) => s && !s.startsWith('<'));
+  if (bare.length) console.log('  ⚠ head 裸文本：', bare.slice(0, 3).map((s) => s.slice(0, 60)));
+  return bare.length === 0;
+}
+
 const checks = [
   ['index.html canonical 指向本站', /<link rel="canonical" id="lnk-canonical" href="https:\/\/map\.xhja\.cn\/" \/>/.test(indexHtml)],
   ['index.html og:url 指向本站', /<meta property="og:url" id="og-url" content="https:\/\/map\.xhja\.cn\/" \/>/.test(indexHtml)],
@@ -20,6 +40,11 @@ const checks = [
   ['index.html 无 Google Fonts', !indexHtml.includes('fonts.googleapis.com')],
   ['index.html 无 vercount', !indexHtml.includes('vercount')],
   ['index.html 无 Cloudflare beacon', !indexHtml.includes('cloudflareinsights')],
+  // 2026-12-05 用户报障：页面最顶上冒出一行 `system fonts in css/style.css show first,
+  // ... -->`。成因是 customize.js 只删了上游多行字体注释的首行，第二行掉队成裸文本。
+  // 这条同时守两件事：那段注释的残行不许出现，且 head 里不许有裸文本。
+  ['index.html 无上游字体注释残行', !indexHtml.includes('system fonts in css/style.css show first')],
+  ['index.html head 内无裸文本', headHasNoBareText(indexHtml)],
   ['index.html 无 atlas_track.js', !indexHtml.includes('js/atlas_track.js')],
   ['index.html 含统计脚本 site=map', indexHtml.includes('stats.js?site=map')],
   ['index.html GitHub 指向本仓库', indexHtml.includes('github.com/xhjxhjcn/jiangshan-map')],

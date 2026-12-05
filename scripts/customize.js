@@ -105,10 +105,53 @@ let fontReplaced = false;
 // 最稳：逐行删掉任何引用 Google Fonts 的 <link>（href= 或 data-font-href= 都算），
 // 以及紧邻的「Webfonts must not block...」注释块。上游可能把 link 拆散、中间插注释，
 // 用大正则整块匹配容易漏（2026-11-21 就漏了一条 Ma Shan Zheng）。
+//
+// ⚠ 上游的字体注释是**多行**的（2026-12-05 用户报障）：
+//       <!-- Webfonts must not block rendering or hang sockets ... (e.g. Mainland China):
+//            system fonts in css/style.css show first, and js/app.js activates ... -->
+//   旧代码只删「<!-- Webfonts must not block …」那一行，删掉首行后，
+//   第二行（带 --> 的正文行）变成裸文本留在 <head> 里，浏览器把它当内容渲染，
+//   页面最顶上就多出一行 `system fonts in css/style.css show first, ... -->`。
+//
+//   而且这个残行会**跨版本残留**：本轮跑脚本时首行已经不在（上一轮被删了），
+//   所以「找到首行再吃整块」的逻辑匹配不到任何东西。必须按残行自身特征精确识别。
+//
+//   ⚠ 不要写「见到以 --> 结尾又没 <!-- 的行就删」这种兜底规则：
+//     多行注释的收尾行本来就不含 <!--，那样会把**我们自己**那条字体注释的
+//     收尾行（`因此不下载，交给 css/style.css ... -->`）一起删掉，
+//     导致注释不闭合、把整个 <head> 后面的内容全吞进注释里（2026-12-05 踩过）。
+
+// (a) 整块吃掉「<!-- Webfonts must not block … -->」多行注释（首行还在的情况）
+{
+  const lines0 = html.split('\n');
+  const kept0 = [];
+  for (let i = 0; i < lines0.length; i++) {
+    if (/^\s*<!--\s*Webfonts must not block/.test(lines0[i])) {
+      if (!/-->/.test(lines0[i])) {
+        while (i + 1 < lines0.length && !/-->/.test(lines0[i + 1])) i++;
+        i++; // 跳过收尾行
+      }
+      continue;
+    }
+    kept0.push(lines0[i]);
+  }
+  html = kept0.join('\n');
+}
+
+// (b) 删除掉队的收尾残行：只认这条注释的正文特征，不做通用扫描
+{
+  const ORPHAN_RE = /^\s*system fonts in css\/style\.css show first.*-->\s*$/;
+  const lines1 = html.split('\n');
+  const kept1 = lines1.filter((l) => !ORPHAN_RE.test(l));
+  if (kept1.length !== lines1.length) {
+    console.log('字体：已清掉上游注释的掉队残行');
+  }
+  html = kept1.join('\n');
+}
+
 const lines = html.split('\n');
 const kept = [];
 for (const line of lines) {
-  if (/^\s*<!--\s*Webfonts must not block/.test(line)) continue;
   if (/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(line)) continue;
   kept.push(line);
 }
