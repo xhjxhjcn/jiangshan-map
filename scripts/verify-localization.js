@@ -47,12 +47,16 @@ const checks = [
   ['index.html head 内无裸文本', headHasNoBareText(indexHtml)],
   ['index.html 无 atlas_track.js', !indexHtml.includes('js/atlas_track.js')],
   ['index.html 含统计脚本 site=map', indexHtml.includes('stats.js?site=map')],
-  ['index.html GitHub 指向本仓库', indexHtml.includes('github.com/xhjxhjcn/jiangshan-map')],
+  // 2026-12-05 用户要求：右上角星标指向原作者。
+  // 之前这条是「GitHub 指向本仓库」（配合 customize.js 的全局替换 + attribution.js 改文案），
+  // 结果是首页星标指向本站、专题页页脚星标指向原作者，同一站点两处不一致，署名也自相矛盾。
+  // 现在两个方向都检查：星标必须指原作者，且 index.html 里不该再有「本站仓库」的星标入口。
+  ['index.html 星标指向原作者仓库', /id="act-github-star"[^>]*href="https:\/\/github\.com\/DeanChensj\/jiangshan-map"/.test(indexHtml)],
+  ['app.js 星标文案指向原作者', appJs.includes('Star DeanChensj/jiangshan-map on GitHub')],
   ['index.html title 含「王朝地图」', /<title>[^<]*王朝地图/.test(indexHtml)],
   ['index.html keywords 含「历史人物足迹」', /name="keywords"[^>]*content="[^"]*历史人物足迹/.test(indexHtml)],
   ['index.html 隐藏目录含王朝地图落地页', indexHtml.includes('topics/dynasty-maps.html')],
   ['index.html 隐藏目录含人物足迹落地页', indexHtml.includes('topics/person-footprints.html')],
-  ['app.js 星标文案指向本仓库', appJs.includes('Star xhjxhjcn/jiangshan-map')],
   ['app.js 署名含原作者', appJs.includes('原作者 DeanChensj')],
   ['app.js baseSiteUrl 指向本站', /baseSiteUrl = 'https:\/\/map\.xhja\.cn\/'/.test(appJs)],
   ['robots.txt Sitemap 指本站', robots.includes('Sitemap: https://map.xhja.cn/sitemap.xml')],

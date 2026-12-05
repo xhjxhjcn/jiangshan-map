@@ -189,8 +189,27 @@ if (html !== beforeAnalytics) {
   console.log('统计：未匹配（可能已改过）');
 }
 
-// GitHub 按钮
-html = html.split('https://github.com/DeanChensj/jiangshan-map').join('https://github.com/xhjxhjcn/jiangshan-map');
+// GitHub 星标按钮 / 「更多」菜单里的仓库链接：**指向原作者仓库**，不要改成本站。
+//
+// 历史：这里原先是一行全局替换，把 index.html 里所有
+//   https://github.com/DeanChensj/jiangshan-map
+// 统统换成本站仓库，理由是「星标按钮指向本仓库」。但那是个判断失误：
+//   1) 本站是 GPL-3.0 派生部署，Star 应该给**原作者**的项目（这也是最基本的署名）；
+//   2) 两处链接的**标注文字**本来就是 `DeanChensj/jiangshan-map · ★ Star`
+//      （js/app.js 的 setMoreCopy 里写死的），链接却跳去本站仓库，自相矛盾；
+//   3) 专题页（topics/*.html）的 footer-star-pill 由上游生成器产出，一直指的是
+//      DeanChensj/jiangshan-map —— 于是首页和专题页的星标按钮指向不同仓库。
+// 2026-12-05 用户明确要求：右上角星标指向原作者。故此处不再做任何替换。
+//
+// 如果将来确实需要放一个「本站仓库」入口，请单独加一处并写清标注，
+// 不要用全局替换覆盖上游的署名链接。
+//
+// ⚠ 这个检查必须放在「地址替换」之后、且此时 index.html 还没被其它脚本改过：
+//   上游 index.html 里原本两处链接都是 DeanChensj/jiangshan-map，
+//   若这里已经查不到，说明上游改了写法或域名替换越界了，都要立刻发现。
+if (!html.includes('https://github.com/DeanChensj/jiangshan-map')) {
+  console.warn('⚠ 星标按钮：index.html 里找不到原作者仓库链接，检查上游是否改了写法');
+}
 
 // ---------- 反镜像守卫：把本站登记为「官方站」----------
 // 上游 #629（2026-12-04）在 <head> 最前面加了一段 #atlas-wrapper-guard 内联脚本：

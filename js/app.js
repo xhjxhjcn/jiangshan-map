@@ -2401,7 +2401,7 @@
       if (ghBtn) {
         ghBtn.title =
           this.locale === 'en'
-            ? 'Star xhjxhjcn/jiangshan-map on GitHub'
+            ? 'Star DeanChensj/jiangshan-map on GitHub'
             : this._zh('在 GitHub 上为「江山时序」点亮 Star');
       }
       const moreBtn = this._id('act-more-menu');

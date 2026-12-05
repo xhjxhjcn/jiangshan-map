@@ -72,7 +72,7 @@ done
 
 ```bash
 node scripts/customize.js              # 域名替换、字体自托管、去上游统计（跳过 workers/、登记反镜像守卫白名单）
-node scripts/attribution.js            # 署名与星标文案
+node scripts/attribution.js            # 星标指向原作者 + 「更多」菜单标注原作者
 node scripts/inject-stats.js           # 注入 xhja.cn 访客统计（load 后异步）
 node scripts/seo-patch.js              # 首页 title/keywords + 隐藏目录总览区块
 node scripts/llms-patch.js             # llms.txt：仓库指本站、落地页入口、两条 AI 问答
@@ -119,7 +119,7 @@ python3 <工作区>/_esa/aliyun.py poll  --routine map-xhja-cn --timeout 600  # 
 | 脚本 | 为什么必须有 |
 | --- | --- |
 | `customize.js` | 域名替换、字体自托管、去 Google Fonts/vercount/beacon/atlas_track。**2026-11-21 起用逐行删除字体 link**，不再依赖注释块结构（上游改过两次写法）。**2026-12-02 起整目录跳过 `workers/`**。**2026-12-05 起把 `map.xhja.cn` 登记进反镜像守卫的 `OFFICIAL_HOSTS`**——不加则本站会被判成第三方镜像站并挂不可关闭的「请去 deanchen.me」横幅 |
-| `attribution.js` | 星标按钮指向本仓库、「更多」菜单标注原作者 |
+| `attribution.js` | **星标按钮指向原作者仓库**（`DeanChensj/jiangshan-map`）并统一文案、「更多」菜单标注原作者与 GPL-3.0。⚠ 2026-12-05 前这里写的是「星标指向本仓库」，与专题页页脚（上游生成器写死原作者）不一致，已按用户要求改正 |
 | `inject-stats.js` | 访客统计是上游没有的，取上游版 index.html 后必丢。用 load 后异步注入，避开上游「不得有外部 defer script」的断言 |
 | `seo-patch.js` | 首页 title/keywords 与隐藏目录总览区块，同上 |
 | `llms-patch.js` | llms.txt 的仓库指向、IndexNow Key、两个落地页入口、两条中文 AI 问答。**2026-11-21 同步时这 6 项静默丢失**，因为没有脚本、也没有检查项 |
@@ -181,7 +181,10 @@ grep -rl "vercount\|cloudflareinsights" topics/*.html   # 应为空
 
 ### js/app.js 冲突
 我们只改了 3 处（星标文案、`baseSiteUrl`、署名副标题），上游改的是数据逻辑。
-取上游版再跑 `attribution.js` 即可。
+取上游版再跑 `attribution.js` 即可（它会把星标文案统一回原作者仓库）。
+
+⚠ 2026-12-05 起 `customize.js` 不再把 `github.com/DeanChensj/jiangshan-map` 替换成本站仓库。
+若哪天需要放本站仓库入口，单独加一处并写清标注，别再做全局替换——那样会连星标和署名一起改掉。
 
 ### 数据文件冲突（data/atlas/**）
 **一律取上游**。这些是古地图几何数据，我们没有也不该有自己的修改：
